@@ -126,3 +126,48 @@ async def test_get_current_user_missing_sub_raises_401():
             await get_current_user(creds, AsyncMock())
 
     assert exc.value.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_get_current_user_identity_failure_fails_closed():
+    """If the RLS identity can't be set, the request must fail (500),
+    not continue without an identity."""
+    from app.deps import get_current_user
+    from fastapi import HTTPException
+    from fastapi.security import HTTPAuthorizationCredentials
+
+    mock_session = AsyncMock()
+    mock_result = MagicMock()
+    mock_result.scalars.return_value.first.return_value = _make_user()
+    mock_session.execute.return_value = mock_result
+
+    creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="tok")
+
+    with (
+        patch("app.deps.verify_token", return_value={
+            "sub": "test-sub", "email": "test@example.com", "name": "Test"
+        }),
+        patch(
+            "app.deps.set_transaction_identity",
+            new=AsyncMock(side_effect=RuntimeError("boom")),
+        ),
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await get_current_user(creds, mock_session)
+
+    assert exc.value.status_code == 500
+    mock_session.rollback.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_set_transaction_identity_uses_bound_params():
+    """Identity values must be bound parameters, never interpolated into SQL."""
+    from app.auth.middleware import set_transaction_identity
+
+    mock_session = AsyncMock()
+    evil = "x', 'admin', true); DROP TABLE app_user; --"
+    await set_transaction_identity(mock_session, evil, "member")
+
+    stmt, params = mock_session.execute.await_args.args
+    assert evil not in str(stmt)
+    assert params == {"user_id": evil, "role": "member"}

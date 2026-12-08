@@ -3,7 +3,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     DATABASE_URL: str = (
-        "postgresql+asyncpg://postgres:cigarlog_pass_local@127.0.0.1:5433/cigarlog_db"
+        "postgresql+asyncpg://cigarlog_app:CHANGE_ME@127.0.0.1:5433/cigarlog_db"
     )
     OIDC_ISSUER: str = "http://localhost:8081/realms/cigarlog"
     JWT_AUDIENCE: str = "cigarlog"

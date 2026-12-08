@@ -1,9 +1,10 @@
 """
-Middleware helpers to set app.current_user_id and app.current_role
-as PostgreSQL session-local variables within each transaction.
-These are called from deps.py get_db, not as ASGI middleware, because
+Helpers to set app.current_user_id and app.current_role as PostgreSQL
+transaction-local settings for Row Level Security.
+These are called from deps.py get_current_user, not as ASGI middleware, because
 they must run inside the SQLAlchemy transaction context.
 """
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -11,22 +12,18 @@ async def set_transaction_identity(
     session: AsyncSession, user_id: str, role: str
 ) -> None:
     """
-    Set Postgres local variables for row-level security.
-    Must be called after BEGIN (i.e., inside an open transaction).
+    Set Postgres transaction-local variables for row-level security.
 
-    Uses exec_driver_sql to bypass SQLAlchemy's compiled-query / prepared-
-    statement pipeline. asyncpg cannot prepare SET LOCAL statements and raises
-    when session.execute(text(...)) is used for them.
+    Uses set_config(..., is_local => true), the function form of SET LOCAL.
+    Unlike SET, it is an ordinary SELECT, so values are bound parameters
+    (no string building) and asyncpg can prepare it.
+
+    The settings last until the current transaction ends (commit/rollback).
     """
-    conn = await session.connection()
-    await conn.exec_driver_sql(
-        f"SET LOCAL \"app.current_user_id\" = '{_safe(user_id)}'"
+    await session.execute(
+        text(
+            "SELECT set_config('app.current_user_id', :user_id, true), "
+            "set_config('app.current_role', :role, true)"
+        ),
+        {"user_id": user_id, "role": role},
     )
-    await conn.exec_driver_sql(
-        f"SET LOCAL \"app.current_role\" = '{_safe(role)}'"
-    )
-
-
-def _safe(value: str) -> str:
-    """Remove single quotes from a value used in SET LOCAL."""
-    return value.replace("'", "")

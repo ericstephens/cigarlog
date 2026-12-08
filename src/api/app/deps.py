@@ -1,5 +1,4 @@
 from collections.abc import AsyncGenerator
-from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import Depends, HTTPException
@@ -42,11 +41,11 @@ async def get_current_user(
     if not email:
         raise HTTPException(status_code=401, detail="Token missing email claim")
 
-    display_name = name or (email.split("@")[0] if email else sub)
-    now = datetime.now(timezone.utc)
+    display_name = name or email.split("@")[0]
 
-    # Use raw SQL so enum columns get inline ::type casts rather than
-    # bound parameters, which asyncpg cannot implicitly cast to native PG enums.
+    # Login upsert goes through app_login_upsert() (migration 0008), a
+    # SECURITY DEFINER function: the API's DB role is subject to RLS, and the
+    # app_user policies hide every row until the identity below is set.
     #
     # ON CONFLICT (idp_subject) handles the normal "returning user" path.
     # If the email is already claimed by a different idp_subject, refuse the
@@ -55,21 +54,13 @@ async def get_current_user(
     # let anyone take over an account (and its role) by registering its email.
     # Move accounts between IdPs manually in SQL if ever needed.
     try:
-        await db.execute(
-            text("""
-                INSERT INTO app_user
-                    (id, idp_subject, email, display_name, role, unit_system,
-                     timezone, trusted, adult_attested_at, created_at, updated_at)
-                VALUES
-                    (gen_random_uuid(), :sub, :email, :display_name,
-                     'member'::user_role, 'imperial'::unit_system,
-                     'UTC', false, :now, :now, :now)
-                ON CONFLICT (idp_subject) DO UPDATE SET
-                    email      = EXCLUDED.email,
-                    updated_at = EXCLUDED.updated_at
-            """),
-            {"sub": sub, "email": email, "display_name": display_name, "now": now},
+        result = await db.execute(
+            select(AppUser).from_statement(
+                text("SELECT * FROM app_login_upsert(:sub, :email, :display_name)")
+            ),
+            {"sub": sub, "email": email, "display_name": display_name},
         )
+        user = result.scalars().first()
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
@@ -78,21 +69,20 @@ async def get_current_user(
             detail="Email is already linked to another account",
         ) from exc
 
-    result = await db.execute(select(AppUser).where(AppUser.idp_subject == sub))
-    user = result.scalars().first()
     if user is None:
         raise HTTPException(status_code=500, detail="Failed to upsert user")
 
-    # Detach the user from the session before RLS setup.
-    # If set_transaction_identity fails and we rollback, a session-attached
-    # object would be expired by the rollback and become unusable outside
-    # an async greenlet. Detached objects retain their loaded attributes.
+    # Detach the user so a rollback below cannot expire its loaded attributes
+    # (an expired object can't lazy-load outside an async greenlet).
     db.expunge(user)
 
     try:
-        await set_transaction_identity(db, str(user.id), user.role)
-    except Exception:
-        # Don't leave the session in an aborted-transaction state.
+        await set_transaction_identity(db, str(user.id), str(user.role))
+    except Exception as exc:
+        # Fail closed: never continue a request without an RLS identity.
         await db.rollback()
+        raise HTTPException(
+            status_code=500, detail="Failed to establish database identity"
+        ) from exc
 
     return user

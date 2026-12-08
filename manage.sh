@@ -52,7 +52,7 @@ _env_file() {
   fi
 
   cat > "$API_DIR/.env" <<EOF
-DATABASE_URL=postgresql+asyncpg://postgres:cigarlog_pass_local@127.0.0.1:5433/cigarlog_db
+DATABASE_URL=postgresql+asyncpg://cigarlog_app:CHANGE_ME@127.0.0.1:5433/cigarlog_db
 OIDC_ISSUER=$issuer
 JWT_AUDIENCE=$client_id
 DEBUG=false
@@ -164,7 +164,7 @@ case "$cmd" in
   api)
     # Defaults to Keycloak; override OIDC_ISSUER + JWT_AUDIENCE for other providers
     cd "$API_DIR"
-    DATABASE_URL="postgresql+asyncpg://postgres:cigarlog_pass_local@127.0.0.1:5433/cigarlog_db" \
+    DATABASE_URL="postgresql+asyncpg://cigarlog_app:CHANGE_ME@127.0.0.1:5433/cigarlog_db" \
     OIDC_ISSUER="${OIDC_ISSUER:-http://localhost:8081/realms/cigarlog}" \
     JWT_AUDIENCE="${JWT_AUDIENCE:-cigarlog}" \
     KEYCLOAK_ADMIN_URL="${KEYCLOAK_ADMIN_URL:-http://localhost:8081}" \
