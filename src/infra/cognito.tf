@@ -7,6 +7,12 @@ resource "aws_cognito_user_pool" "main" {
   username_attributes      = ["email"]
   auto_verified_attributes = ["email"]
 
+  # Keep the old (verified) email until a new one is confirmed. The API only
+  # accepts verified emails from userinfo.
+  user_attribute_update_settings {
+    attributes_require_verification_before_update = ["email"]
+  }
+
   # Password policy
   password_policy {
     minimum_length                   = 8
@@ -111,4 +117,8 @@ resource "aws_cognito_user_pool_client" "spa" {
 resource "aws_cognito_user_pool_domain" "main" {
   domain       = "${var.app_name}-${var.cognito_domain_prefix}"
   user_pool_id = aws_cognito_user_pool.main.id
+}
+
+locals {
+  cognito_issuer = "https://cognito-idp.${var.aws_region}.amazonaws.com/${aws_cognito_user_pool.main.id}"
 }

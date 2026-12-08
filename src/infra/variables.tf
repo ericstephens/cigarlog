@@ -29,11 +29,16 @@ variable "db_password" {
   default     = "cigarlog_pass_local"
 }
 
-variable "jwt_secret_key" {
-  description = "JWT signing secret"
+variable "app_db_password" {
+  description = "Password for the API's least-privilege DB role (cigarlog_app); set by migrations"
   type        = string
   sensitive   = true
-  default     = "change-me-in-production"
+}
+
+variable "secret_recovery_window_days" {
+  description = "Secrets Manager recovery window; 0 deletes immediately (emulator/dev)"
+  type        = number
+  default     = 7
 }
 
 variable "notify_from_email" {

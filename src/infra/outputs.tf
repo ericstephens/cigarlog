@@ -33,6 +33,16 @@ output "ecr_repository_url" {
   value       = aws_ecr_repository.api.repository_url
 }
 
+output "migrate_ecr_repository_url" {
+  description = "ECR repository URL for the migration image (built from src/db)"
+  value       = aws_ecr_repository.migrate.repository_url
+}
+
+output "migrate_task_definition" {
+  description = "Task definition family to run migrations (aws ecs run-task)"
+  value       = aws_ecs_task_definition.migrate.family
+}
+
 output "alb_dns_name" {
   description = "ALB DNS name"
   value       = aws_lb.main.dns_name
@@ -55,7 +65,7 @@ output "cognito_client_id" {
 
 output "cognito_issuer" {
   description = "OIDC issuer URL — use as OIDC_ISSUER (API) and VITE_OIDC_AUTHORITY (UI)"
-  value       = "https://cognito-idp.${var.aws_region}.amazonaws.com/${aws_cognito_user_pool.main.id}"
+  value       = local.cognito_issuer
 }
 
 output "cognito_hosted_ui" {

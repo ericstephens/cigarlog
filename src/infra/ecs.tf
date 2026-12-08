@@ -38,16 +38,24 @@ resource "aws_ecs_task_definition" "api" {
 
       environment = [
         {
-          name  = "DATABASE_URL"
-          value = "postgresql+psycopg2://${var.db_username}:${var.db_password}@${aws_db_instance.postgres.endpoint}/${var.db_name}"
+          name  = "OIDC_ISSUER"
+          value = local.cognito_issuer
         },
         {
-          name  = "JWT_SECRET_KEY"
-          value = var.jwt_secret_key
+          # Cognito access tokens carry client_id (not aud); the API checks it
+          # against JWT_AUDIENCE.
+          name  = "JWT_AUDIENCE"
+          value = aws_cognito_user_pool_client.spa.id
         },
         {
+          # Registration goes through Cognito; disable the Keycloak admin proxy.
+          name  = "KEYCLOAK_ADMIN_URL"
+          value = ""
+        },
+        {
+          # The API parses CORS_ORIGINS as a JSON list.
           name  = "CORS_ORIGINS"
-          value = var.cors_origins
+          value = jsonencode([for o in split(",", var.cors_origins) : trimspace(o)])
         },
         {
           name  = "NOTIFY_BACKEND"
@@ -60,6 +68,13 @@ resource "aws_ecs_task_definition" "api" {
         {
           name  = "AWS_DEFAULT_REGION"
           value = var.aws_region
+        }
+      ]
+
+      secrets = [
+        {
+          name      = "DATABASE_URL"
+          valueFrom = aws_secretsmanager_secret.app_database_url.arn
         }
       ]
 
@@ -76,6 +91,50 @@ resource "aws_ecs_task_definition" "api" {
 
   tags = {
     Name = "${var.app_name}-api"
+  }
+}
+
+# One-off migration task (no service). Run before deploying a new API version:
+#   aws ecs run-task --cluster <cluster> --task-definition <app>-migrate \
+#     --launch-type FARGATE --network-configuration '...'
+resource "aws_ecs_task_definition" "migrate" {
+  family                   = "${var.app_name}-migrate"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = "256"
+  memory                   = "512"
+  execution_role_arn       = aws_iam_role.ecs_exec.arn
+
+  container_definitions = jsonencode([
+    {
+      name      = "migrate"
+      image     = "${aws_ecr_repository.migrate.repository_url}:latest"
+      essential = true
+
+      secrets = [
+        {
+          name      = "DATABASE_URL"
+          valueFrom = aws_secretsmanager_secret.migrate_database_url.arn
+        },
+        {
+          name      = "CIGARLOG_APP_DB_PASSWORD"
+          valueFrom = aws_secretsmanager_secret.app_db_password.arn
+        }
+      ]
+
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          "awslogs-group"         = aws_cloudwatch_log_group.api.name
+          "awslogs-region"        = var.aws_region
+          "awslogs-stream-prefix" = "migrate"
+        }
+      }
+    }
+  ])
+
+  tags = {
+    Name = "${var.app_name}-migrate"
   }
 }
 

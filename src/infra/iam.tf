@@ -45,6 +45,26 @@ resource "aws_iam_role_policy" "ecs_exec_logs" {
   })
 }
 
+resource "aws_iam_role_policy" "ecs_exec_secrets" {
+  name = "${var.app_name}-ecs-exec-secrets"
+  role = aws_iam_role.ecs_exec.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = ["secretsmanager:GetSecretValue"]
+        Resource = [
+          aws_secretsmanager_secret.app_database_url.arn,
+          aws_secretsmanager_secret.migrate_database_url.arn,
+          aws_secretsmanager_secret.app_db_password.arn,
+        ]
+      }
+    ]
+  })
+}
+
 # --- ECS Task Role ---
 
 resource "aws_iam_role" "ecs_task" {
