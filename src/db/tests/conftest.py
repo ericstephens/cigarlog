@@ -1,10 +1,13 @@
 """pytest configuration and shared fixtures for src/db tests.
 
 Integration tests (marked with @pytest.mark.integration) require a live
-PostgreSQL instance at 127.0.0.1:5432.  They are automatically skipped when
-the database is unreachable, so a plain ``pytest`` run is always safe in
-environments without Postgres.
+PostgreSQL instance. By default this is the compose Postgres on 127.0.0.1:5433;
+override with TEST_DB_URL. The test database is created if missing. Tests are
+skipped when the server is unreachable, so a plain ``pytest`` run is always
+safe in environments without Postgres.
 """
+import os
+
 import pytest
 import sqlalchemy as sa
 from sqlalchemy import text
@@ -12,14 +15,44 @@ from sqlalchemy import text
 # ---------------------------------------------------------------------------
 # Test database URL
 # ---------------------------------------------------------------------------
-TEST_DB_URL = (
-    "postgresql+psycopg2://postgres:cigarlog_pass_local@127.0.0.1:5432/cigarlog_test_db"
+TEST_DB_URL = os.environ.get(
+    "TEST_DB_URL",
+    "postgresql+psycopg2://postgres:cigarlog_pass_local@127.0.0.1:5433/cigarlog_test_db",
 )
+
+# migrations/env.py lets DATABASE_URL override any configured URL. Pin it to
+# the test database so migration tests (which downgrade to base) can never
+# touch a dev database that happens to be in the caller's environment.
+os.environ["DATABASE_URL"] = TEST_DB_URL
+
+# The API's least-privilege role (created by migration 0008). Same server,
+# same test database, different credentials.
+APP_ROLE_PASSWORD = os.environ.get("CIGARLOG_APP_DB_PASSWORD", "CHANGE_ME")
+APP_DB_URL = sa.engine.make_url(TEST_DB_URL).set(
+    username="cigarlog_app", password=APP_ROLE_PASSWORD
+)
+
+
+def _ensure_test_database() -> None:
+    """Create the test database if it doesn't exist (connects to 'postgres')."""
+    url = sa.engine.make_url(TEST_DB_URL)
+    admin = sa.create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    try:
+        with admin.connect() as conn:
+            exists = conn.execute(
+                text("SELECT 1 FROM pg_database WHERE datname = :d"),
+                {"d": url.database},
+            ).scalar()
+            if not exists:
+                conn.execute(text(f'CREATE DATABASE "{url.database}"'))
+    finally:
+        admin.dispose()
 
 
 def _db_reachable() -> bool:
     """Return True if we can connect to the test database."""
     try:
+        _ensure_test_database()
         engine = sa.create_engine(TEST_DB_URL, pool_pre_ping=True)
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))

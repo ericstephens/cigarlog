@@ -78,16 +78,33 @@ async def test_patch_me_updates_display_name(app, auth_headers: dict, mock_user)
     """PATCH /v1/me with display_name updates and returns the new value."""
     from httpx import ASGITransport, AsyncClient
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        response = await ac.patch(
-            "/v1/me",
-            json={"display_name": "New Name"},
-            headers=auth_headers,
-        )
+    from app.deps import get_db
+
+    mock_session = AsyncMock()
+
+    async def _dep():
+        yield mock_session
+
+    app.dependency_overrides[get_db] = _dep
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            response = await ac.patch(
+                "/v1/me",
+                json={"display_name": "New Name"},
+                headers=auth_headers,
+            )
+    finally:
+        app.dependency_overrides.pop(get_db, None)
 
     assert response.status_code == 200
     data = response.json()
     assert data["display_name"] == "New Name"
+    # The UPDATE is scoped to the current user and committed.
+    stmt, params = mock_session.execute.await_args.args
+    assert "WHERE id = CAST(:id AS uuid)" in str(stmt)
+    assert params["id"] == str(mock_user.id)
+    assert params["display_name"] == "New Name"
+    mock_session.commit.assert_awaited_once()
 
 
 @pytest.mark.asyncio

@@ -70,6 +70,19 @@ EOF
 
 # ── Commands ─────────────────────────────────────────────────────────────────
 
+# Run pytest in a component dir, preferring its project venv (.venv) so globally
+# installed pytest plugins (e.g. pytest-postgresql without libpq) don't interfere.
+#   api: python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
+#   db:  python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+_pytest() {
+  local dir="$1"; shift
+  if [ -x "$dir/.venv/bin/pytest" ]; then
+    (cd "$dir" && .venv/bin/pytest tests/ "$@")
+  else
+    (cd "$dir" && pytest tests/ "$@")
+  fi
+}
+
 case "$cmd" in
 
   # ── First-time setup ────────────────────────────────────────────────────────
@@ -183,17 +196,11 @@ case "$cmd" in
 
   # ── Tests ───────────────────────────────────────────────────────────────────
   test:db)
-    cd "$DB_DIR" && pytest tests/ "${@}"
+    _pytest "$DB_DIR" "${@}"
     ;;
 
   test:api)
-    # Prefer the project venv (python3 -m venv .venv && .venv/bin/pip install -e '.[dev]')
-    # so globally installed pytest plugins (e.g. pytest-postgresql) don't interfere.
-    if [ -x "$API_DIR/.venv/bin/pytest" ]; then
-      cd "$API_DIR" && .venv/bin/pytest tests/ "${@}"
-    else
-      cd "$API_DIR" && pytest tests/ "${@}"
-    fi
+    _pytest "$API_DIR" "${@}"
     ;;
 
   test:ui)
@@ -206,8 +213,8 @@ case "$cmd" in
 
   test)
     echo "=== infra ===" && bash "$INFRA_DIR/tests/validate_test.sh"
-    echo "=== db ===" && (cd "$DB_DIR" && pytest tests/ -x)
-    echo "=== api ===" && (cd "$API_DIR" && pytest tests/ -x)
+    echo "=== db ===" && _pytest "$DB_DIR" -x
+    echo "=== api ===" && _pytest "$API_DIR" -x
     echo "=== ui ===" && (cd "$UI_DIR" && npm test)
     echo ""
     echo "All tests passed."

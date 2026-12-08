@@ -8,6 +8,9 @@ settings that the application sets before every query and verify that:
   - A curator / admin can SELECT all rows.
   - A user can UPDATE their own row.
   - A user cannot UPDATE another user's row.
+
+Rows are inserted as the (superuser) test connection, then each check runs
+as cigarlog_app, the role the API uses, so RLS actually applies.
 """
 import uuid
 from datetime import datetime, timezone
@@ -50,7 +53,7 @@ def _insert_user(conn, *, user_id: uuid.UUID, email: str, role: str = "member") 
                 (id, idp_subject, email, display_name, role, trusted,
                  adult_attested_at, unit_system, timezone)
             VALUES
-                (:id, :idp_subject, :email, :display_name, :role::user_role,
+                (:id, :idp_subject, :email, :display_name, CAST(:role AS user_role),
                  false, now(), 'imperial', 'UTC')
             """
         ),
@@ -65,14 +68,16 @@ def _insert_user(conn, *, user_id: uuid.UUID, email: str, role: str = "member") 
 
 
 def _set_session_vars(conn, *, user_id: str = "", role: str = "") -> None:
-    """Set app.current_user_id and app.current_role for this transaction."""
+    """Act as the API does for the rest of this transaction: switch to the
+    least-privilege cigarlog_app role (the test connection is a superuser,
+    which bypasses RLS) and set app.current_user_id / app.current_role."""
+    conn.execute(text("SET LOCAL ROLE cigarlog_app"))
     conn.execute(
-        text("SET LOCAL \"app.current_user_id\" = :uid"),
-        {"uid": user_id},
-    )
-    conn.execute(
-        text("SET LOCAL \"app.current_role\" = :role"),
-        {"role": role},
+        text(
+            "SELECT set_config('app.current_user_id', :uid, true), "
+            "set_config('app.current_role', :role, true)"
+        ),
+        {"uid": user_id, "role": role},
     )
 
 
