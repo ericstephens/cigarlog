@@ -173,6 +173,26 @@ def test_login_refuses_email_owned_by_other_subject(app_conn):
     ).scalar() == sub
 
 
+def test_login_fn_owner_needs_no_rls_bypass(app_conn):
+    """The SECURITY DEFINER owner must not be a superuser or BYPASSRLS role:
+    it reaches app_user through an explicit policy, which also works on RDS.
+    (test_login_returning_user_gets_same_row proves it can see existing rows.)"""
+    owner, superuser, bypass = app_conn.execute(
+        text(
+            "SELECT r.rolname, r.rolsuper, r.rolbypassrls "
+            "FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner "
+            "WHERE p.proname = 'app_login_upsert'"
+        )
+    ).one()
+    assert owner == "cigarlog_login"
+    assert (superuser, bypass) == (False, False)
+
+
+def test_app_role_cannot_become_login_role(app_conn):
+    with pytest.raises(sa.exc.ProgrammingError, match="permission denied"):
+        app_conn.execute(text("SET ROLE cigarlog_login"))
+
+
 @pytest.mark.parametrize("sub,email", [("", "x@example.com"), ("some-sub", "")])
 def test_login_rejects_empty_sub_or_email(app_conn, sub, email):
     with pytest.raises(sa.exc.DBAPIError, match="sub and email are required"):
