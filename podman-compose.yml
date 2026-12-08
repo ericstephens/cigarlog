@@ -52,6 +52,7 @@ services:
       KC_HTTP_PORT: "8080"
     volumes:
       - ./keycloak:/opt/keycloak/data/import:z
+      - keycloak_data:/opt/keycloak/data/h2
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8080/realms/cigarlog/.well-known/openid-configuration || exit 1"]
       interval: 10s
@@ -84,3 +85,4 @@ services:
 
 volumes:
   pgdata:
+  keycloak_data:

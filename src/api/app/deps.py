@@ -39,6 +39,8 @@ async def get_current_user(
     name: str = claims.get("name", "") or claims.get("preferred_username", "")
     if not sub:
         raise HTTPException(status_code=401, detail="Token missing sub claim")
+    if not email:
+        raise HTTPException(status_code=401, detail="Token missing email claim")
 
     display_name = name or (email.split("@")[0] if email else sub)
     now = datetime.now(timezone.utc)
@@ -47,10 +49,11 @@ async def get_current_user(
     # bound parameters, which asyncpg cannot implicitly cast to native PG enums.
     #
     # ON CONFLICT (idp_subject) handles the normal "returning user" path.
-    # If the email is already claimed by a different idp_subject (e.g. the user
-    # previously logged in via mock OIDC and now uses Keycloak), we catch the
-    # IntegrityError, roll back, and re-point that row to the new subject so
-    # the two sessions merge into one account.
+    # If the email is already claimed by a different idp_subject, refuse the
+    # login. Never re-point an existing row to a new subject based on the
+    # email claim: the IdP allows unverified self-registration, so that would
+    # let anyone take over an account (and its role) by registering its email.
+    # Move accounts between IdPs manually in SQL if ever needed.
     try:
         await db.execute(
             text("""
@@ -68,19 +71,12 @@ async def get_current_user(
             {"sub": sub, "email": email, "display_name": display_name, "now": now},
         )
         await db.commit()
-    except IntegrityError:
-        # Email already exists under a different idp_subject — merge by
-        # updating that row's subject to the current one.
+    except IntegrityError as exc:
         await db.rollback()
-        await db.execute(
-            text("""
-                UPDATE app_user
-                SET idp_subject = :sub, updated_at = :now
-                WHERE email = :email
-            """),
-            {"sub": sub, "email": email, "now": now},
-        )
-        await db.commit()
+        raise HTTPException(
+            status_code=409,
+            detail="Email is already linked to another account",
+        ) from exc
 
     result = await db.execute(select(AppUser).where(AppUser.idp_subject == sub))
     user = result.scalars().first()

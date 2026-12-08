@@ -66,7 +66,7 @@ async def register(body: RegisterRequest) -> dict:
                 "username": body.email,
                 "email": body.email,
                 "firstName": body.display_name or body.email.split("@")[0],
-                "emailVerified": True,
+                "emailVerified": False,
                 "enabled": True,
                 "requiredActions": [],
             },
