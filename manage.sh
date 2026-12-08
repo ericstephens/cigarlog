@@ -187,7 +187,13 @@ case "$cmd" in
     ;;
 
   test:api)
-    cd "$API_DIR" && pytest tests/ "${@}"
+    # Prefer the project venv (python3 -m venv .venv && .venv/bin/pip install -e '.[dev]')
+    # so globally installed pytest plugins (e.g. pytest-postgresql) don't interfere.
+    if [ -x "$API_DIR/.venv/bin/pytest" ]; then
+      cd "$API_DIR" && .venv/bin/pytest tests/ "${@}"
+    else
+      cd "$API_DIR" && pytest tests/ "${@}"
+    fi
     ;;
 
   test:ui)

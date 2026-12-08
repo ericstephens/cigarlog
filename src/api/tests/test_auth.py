@@ -21,7 +21,7 @@ def _make_test_rsa_key():
         encryption_algorithm=serialization.NoEncryption(),
     )
     public_key = private_key.public_key()
-    public_numbers = public_key.public_key_numbers()  # type: ignore[attr-defined]
+    public_numbers = public_key.public_numbers()
     return private_key, private_pem, public_key, public_numbers
 
 
@@ -34,7 +34,7 @@ def _int_to_base64url(n: int) -> str:
 
 def _make_jwks(public_key) -> dict:
     """Build a minimal JWKS from an RSA public key."""
-    pub_numbers = public_key.public_key_numbers()  # type: ignore[attr-defined]
+    pub_numbers = public_key.public_numbers()
     return {
         "keys": [
             {
