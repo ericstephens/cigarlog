@@ -165,9 +165,57 @@ async def test_set_transaction_identity_uses_bound_params():
     from app.auth.middleware import set_transaction_identity
 
     mock_session = AsyncMock()
+    mock_session.info = {}
+    mock_session.in_transaction = MagicMock(return_value=True)
     evil = "x', 'admin', true); DROP TABLE app_user; --"
     await set_transaction_identity(mock_session, evil, "member")
 
     stmt, params = mock_session.execute.await_args.args
     assert evil not in str(stmt)
     assert params == {"user_id": evil, "role": "member"}
+
+
+@pytest.mark.asyncio
+async def test_set_transaction_identity_stores_identity_for_later_transactions():
+    """Outside a transaction, it stores the identity and opens one, letting the
+    after_begin listener apply it (and re-apply it after every commit)."""
+    from app.auth.middleware import IDENTITY_KEY, set_transaction_identity
+
+    mock_session = AsyncMock()
+    mock_session.info = {}
+    mock_session.in_transaction = MagicMock(return_value=False)
+    await set_transaction_identity(mock_session, "uid-1", "admin")
+
+    assert mock_session.info[IDENTITY_KEY] == ("uid-1", "admin")
+    mock_session.connection.assert_awaited_once()
+    mock_session.execute.assert_not_awaited()
+
+
+def test_after_begin_listener_applies_stored_identity():
+    from app.auth.middleware import IDENTITY_KEY, apply_identity_on_begin
+
+    session = MagicMock()
+    session.info = {IDENTITY_KEY: ("uid-1", "member")}
+    connection = MagicMock()
+    apply_identity_on_begin(session, None, connection)
+
+    stmt, params = connection.execute.call_args.args
+    assert "set_config('app.current_user_id'" in str(stmt)
+    assert params == {"user_id": "uid-1", "role": "member"}
+
+
+def test_after_begin_listener_noop_without_identity():
+    from app.auth.middleware import apply_identity_on_begin
+
+    session = MagicMock()
+    session.info = {}
+    connection = MagicMock()
+    apply_identity_on_begin(session, None, connection)
+
+    connection.execute.assert_not_called()
+
+
+def test_session_factory_uses_rls_session():
+    from app.db.session import AsyncSessionLocal, RLSSession
+
+    assert AsyncSessionLocal().sync_session_class is RLSSession
