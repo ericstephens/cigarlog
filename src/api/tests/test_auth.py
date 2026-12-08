@@ -153,3 +153,125 @@ def test_verify_token_wrong_audience(rsa_keypair, jwks):
             verify_token(token)
 
     assert exc_info.value.status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# Audience / client binding (Keycloak-style aud, Cognito-style client_id)
+# ---------------------------------------------------------------------------
+
+ISS = "http://localhost:8080/local"
+
+
+def _verify(rsa_keypair, jwks, extra: dict, audience: str = "cigarlog"):
+    """Sign {iss, sub, exp, iat} + extra and run verify_token."""
+    _, private_pem, _ = rsa_keypair
+    claims = {
+        "sub": "test-idp-001",
+        "iss": ISS,
+        "exp": int(time.time()) + 3600,
+        "iat": int(time.time()),
+        **extra,
+    }
+    token = _sign_jwt(private_pem, claims)
+    with (
+        patch("app.auth.jwt._get_jwks", return_value={"keys": jwks["keys"], "fetched_at": time.monotonic()}),
+        patch("app.auth.jwt.settings") as mock_settings,
+    ):
+        mock_settings.OIDC_ISSUER = ISS
+        mock_settings.JWT_AUDIENCE = audience
+        from app.auth.jwt import verify_token
+
+        return verify_token(token)
+
+
+def _rejected(rsa_keypair, jwks, extra: dict) -> bool:
+    try:
+        _verify(rsa_keypair, jwks, extra)
+    except HTTPException as exc:
+        assert exc.status_code == 401
+        return True
+    return False
+
+
+def test_token_without_aud_is_rejected(rsa_keypair, jwks):
+    """python-jose skips the audience check when the token has no aud claim;
+    verify_token must not."""
+    assert _rejected(rsa_keypair, jwks, {"email": "x@example.com"})
+
+
+def test_aud_list_containing_audience_is_accepted(rsa_keypair, jwks):
+    claims = _verify(rsa_keypair, jwks, {"aud": ["account", "cigarlog"]})
+    assert claims["sub"] == "test-idp-001"
+
+
+def test_cognito_access_token_for_our_client_is_accepted(rsa_keypair, jwks):
+    claims = _verify(rsa_keypair, jwks, {"token_use": "access", "client_id": "cigarlog"})
+    assert claims["client_id"] == "cigarlog"
+
+
+def test_cognito_access_token_for_other_client_is_rejected(rsa_keypair, jwks):
+    assert _rejected(rsa_keypair, jwks, {"token_use": "access", "client_id": "other-client"})
+
+
+def test_cognito_access_token_without_client_id_is_rejected(rsa_keypair, jwks):
+    assert _rejected(rsa_keypair, jwks, {"token_use": "access"})
+
+
+def test_cognito_id_token_is_rejected(rsa_keypair, jwks):
+    """ID tokens are for the client, not for calling the API."""
+    assert _rejected(rsa_keypair, jwks, {"token_use": "id", "aud": "cigarlog"})
+
+
+
+# ---------------------------------------------------------------------------
+# fetch_userinfo
+# ---------------------------------------------------------------------------
+
+def _userinfo_env(response_json: dict):
+    """Patch discovery + httpx.get for fetch_userinfo; returns (patches, get_mock)."""
+    from unittest.mock import MagicMock
+
+    resp = MagicMock()
+    resp.json.return_value = response_json
+    resp.raise_for_status.return_value = None
+    get = MagicMock(return_value=resp)
+    return (
+        patch("app.auth.jwt._discovery", return_value={"userinfo_endpoint": "https://idp/userinfo"}),
+        patch("app.auth.jwt.httpx.get", get),
+        patch.dict("app.auth.jwt._userinfo_cache", clear=True),
+    ), get
+
+
+def test_fetch_userinfo_calls_endpoint_with_bearer_and_caches():
+    from app.auth.jwt import fetch_userinfo
+
+    patches, get = _userinfo_env({"sub": "s1", "email": "a@b.c", "email_verified": "true"})
+    with patches[0], patches[1], patches[2]:
+        first = fetch_userinfo("tok", "s1")
+        second = fetch_userinfo("tok", "s1")
+
+    assert first == second and first["email"] == "a@b.c"
+    get.assert_called_once()
+    assert get.call_args.kwargs["headers"] == {"Authorization": "Bearer tok"}
+
+
+def test_fetch_userinfo_rejects_sub_mismatch():
+    from app.auth.jwt import fetch_userinfo
+
+    patches, _ = _userinfo_env({"sub": "someone-else", "email": "v@b.c"})
+    with patches[0], patches[1], patches[2]:
+        with pytest.raises(HTTPException) as exc:
+            fetch_userinfo("tok", "s1")
+    assert exc.value.status_code == 401
+
+
+def test_fetch_userinfo_without_endpoint_is_401():
+    from app.auth.jwt import fetch_userinfo
+
+    with (
+        patch("app.auth.jwt._discovery", return_value={}),
+        patch.dict("app.auth.jwt._userinfo_cache", clear=True),
+    ):
+        with pytest.raises(HTTPException) as exc:
+            fetch_userinfo("tok", "s1")
+    assert exc.value.status_code == 401

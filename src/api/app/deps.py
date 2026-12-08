@@ -7,7 +7,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.jwt import verify_token
+from app.auth.jwt import fetch_userinfo, verify_token
 from app.auth.middleware import set_transaction_identity
 from app.db.models import AppUser
 from app.db.session import AsyncSessionLocal
@@ -38,6 +38,15 @@ async def get_current_user(
     name: str = claims.get("name", "") or claims.get("preferred_username", "")
     if not sub:
         raise HTTPException(status_code=401, detail="Token missing sub claim")
+    if not email:
+        # Cognito access tokens carry no email: ask the issuer's userinfo
+        # endpoint. Only accept an address the IdP has verified, so a user
+        # can't claim (and squat) someone else's unverified email.
+        info = fetch_userinfo(credentials.credentials, sub)
+        if str(info.get("email_verified", "")).lower() != "true":
+            raise HTTPException(status_code=401, detail="Email not verified")
+        email = info.get("email", "")
+        name = name or info.get("name", "")
     if not email:
         raise HTTPException(status_code=401, detail="Token missing email claim")
 
