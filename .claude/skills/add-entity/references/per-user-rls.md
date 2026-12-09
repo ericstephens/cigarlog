@@ -35,3 +35,12 @@ Add an integration test modeled on `src/db/tests/test_app_role.py`, connecting a
 ## Limits
 
 `cigarlog_app` can set any GUC value. RLS catches app bugs (missing `WHERE`), not an attacker with SQL execution. The router must still scope by `current_user.id`.
+
+## What `test_rls_coverage.py` enforces
+
+- Per-user = `app_user` + any table with an FK to a per-user table, transitively. Child tables (e.g. `tasting_note` → `tasting`) need their own RLS and policies.
+- At least one policy for `cigarlog_app`/PUBLIC that references `app.current_user_id` or `app.current_role`. No permissive `USING (true)` SELECT/ALL policy.
+- Columns named `user_id`, `owner_id`, `created_by`, `author_id`, `app_user_id` must have an FK.
+- Views over per-user data: `CREATE VIEW v WITH (security_invoker = true) AS ...`. No materialized views over per-user data.
+- New `SECURITY DEFINER` functions fail until reviewed and added to `REVIEWED_SECURITY_DEFINER`. Pin `search_path` on them.
+- Intentional exceptions go in `EXEMPT_TABLES` with a reason.
