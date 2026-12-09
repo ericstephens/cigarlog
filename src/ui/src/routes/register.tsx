@@ -1,37 +1,25 @@
 import { useState } from 'react'
+import { UserManager } from 'oidc-client-ts'
 import { userManager } from '../auth/AuthProvider'
+import { oidcConfig, signupEndpoint } from '../auth/OidcConfig'
 import { Button } from '../components/ui/Button'
-import { Input } from '../components/ui/Input'
-import { FormField } from '../components/ui/FormField'
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
+// Same client and storage as userManager, so /callback completes the flow;
+// only the authorization endpoint points at the provider's sign-up form.
+function signupManager(): UserManager {
+  if (!signupEndpoint) return userManager
+  return new UserManager({ ...oidcConfig, metadataSeed: { authorization_endpoint: signupEndpoint } })
+}
 
 export default function RegisterPage() {
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
+  async function signUp() {
     setError(null)
     setLoading(true)
     try {
-      // Create the user in Keycloak via the backend proxy.
-      const res = await fetch(`${API_BASE}/v1/auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, display_name: name.trim() }),
-      })
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { detail?: string }
-        throw new Error(body.detail ?? 'Registration failed.')
-      }
-
-      // User exists in Keycloak — sign in directly (no redirect).
-      await userManager.signinResourceOwnerCredentials({ username: email, password })
-      window.location.replace('/')
+      await signupManager().signinRedirect()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Registration failed.')
       setLoading(false)
@@ -46,44 +34,11 @@ export default function RegisterPage() {
           <p className="mt-2 text-sm text-zinc-400">Create your account</p>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4">
-          <FormField label="Display name">
-            <Input
-              type="text"
-              placeholder="Your name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              autoFocus
-            />
-          </FormField>
+        {error && <p className="mb-4 text-xs text-red-400">{error}</p>}
 
-          <FormField label="Email">
-            <Input
-              type="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </FormField>
-
-          <FormField label="Password">
-            <Input
-              type="password"
-              placeholder="Choose a password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </FormField>
-
-          {error && <p className="text-xs text-red-400">{error}</p>}
-
-          <Button type="submit" disabled={loading} className="mt-2 w-full py-2.5">
-            {loading ? 'Creating account…' : 'Create account'}
-          </Button>
-        </form>
+        <Button onClick={() => void signUp()} disabled={loading} className="w-full py-2.5">
+          {loading ? 'Redirecting…' : 'Create account'}
+        </Button>
 
         <p className="mt-6 text-center text-sm text-zinc-500">
           Already have an account?{' '}

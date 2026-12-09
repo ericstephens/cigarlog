@@ -8,7 +8,7 @@ REAL_URL = "postgresql+asyncpg://cigarlog_app:s3cr3t-Long-Value@db:5432/cigarlog
 
 
 def _prod(**kw):
-    base = {"APP_ENV": "prod", "DATABASE_URL": REAL_URL, "KEYCLOAK_ADMIN_URL": ""}
+    base = {"APP_ENV": "prod", "DATABASE_URL": REAL_URL}
     base.update(kw)
     return Settings(_env_file=None, **base)
 

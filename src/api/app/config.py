@@ -3,7 +3,6 @@ from sqlalchemy.engine import make_url
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DEV_DATABASE_URL = "postgresql+asyncpg://cigarlog_app:CHANGE_ME@127.0.0.1:5433/cigarlog_db"
-_DEV_KEYCLOAK_ADMIN_PASSWORD = "admin"
 
 
 class Settings(BaseSettings):
@@ -15,13 +14,6 @@ class Settings(BaseSettings):
     JWT_AUDIENCE: str = "cigarlog"
     DEBUG: bool = False
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000"]
-
-    # Keycloak admin — used by the registration endpoint to create new users.
-    # Set KEYCLOAK_ADMIN_URL="" to disable (e.g. when using mock OIDC).
-    KEYCLOAK_ADMIN_URL: str = "http://localhost:8081"
-    KEYCLOAK_REALM: str = "cigarlog"
-    KEYCLOAK_ADMIN_USER: str = "admin"
-    KEYCLOAK_ADMIN_PASSWORD: str = _DEV_KEYCLOAK_ADMIN_PASSWORD
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -42,8 +34,6 @@ class Settings(BaseSettings):
             or db.username == "postgres"  # superuser bypasses RLS
         ):
             problems.append("DATABASE_URL")
-        if self.KEYCLOAK_ADMIN_URL and self.KEYCLOAK_ADMIN_PASSWORD == _DEV_KEYCLOAK_ADMIN_PASSWORD:
-            problems.append("KEYCLOAK_ADMIN_PASSWORD")
         if problems:
             raise ValueError(
                 f"APP_ENV={self.APP_ENV!r} but {', '.join(problems)} still use dev defaults. "

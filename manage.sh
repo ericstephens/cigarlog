@@ -80,6 +80,7 @@ EOF
   cat > "$UI_DIR/.env.local" <<EOF
 VITE_OIDC_AUTHORITY=$issuer
 VITE_OIDC_CLIENT_ID=$client_id
+VITE_OIDC_SIGNUP_ENDPOINT=
 VITE_API_BASE_URL=http://localhost:8000
 EOF
 
@@ -153,11 +154,8 @@ case "$cmd" in
     echo "  Mock OIDC issuer : http://localhost:8080/local"
     echo ""
     echo "Run the API + UI pointed at mock OIDC:"
-    echo "  OIDC_ISSUER=http://localhost:8080/local KEYCLOAK_ADMIN_URL= ./manage.sh api"
+    echo "  OIDC_ISSUER=http://localhost:8080/local ./manage.sh api"
     echo "  VITE_OIDC_AUTHORITY=http://localhost:8080/local ./manage.sh ui"
-    echo ""
-    echo "Note: registration creates users in Keycloak. With mock OIDC,"
-    echo "  set KEYCLOAK_ADMIN_URL= so the register endpoint is a no-op."
     ;;
 
   oidc:keycloak)
@@ -200,7 +198,6 @@ case "$cmd" in
     DATABASE_URL="$APP_DB_URL" \
     OIDC_ISSUER="${OIDC_ISSUER:-http://localhost:8081/realms/cigarlog}" \
     JWT_AUDIENCE="${JWT_AUDIENCE:-cigarlog}" \
-    KEYCLOAK_ADMIN_URL="${KEYCLOAK_ADMIN_URL:-http://localhost:8081}" \
     DEBUG="${DEBUG:-true}" \
     uvicorn app.main:app --reload --port 8000
     ;;

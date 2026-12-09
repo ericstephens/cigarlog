@@ -9,6 +9,7 @@ React 19 + TypeScript SPA built with Vite. First milestone: OIDC login and profi
 | `VITE_OIDC_AUTHORITY` | `http://localhost:8080/local` | OIDC issuer URL (mock-oauth2-server in dev) |
 | `VITE_OIDC_CLIENT_ID` | `cigarlog` | OAuth client ID |
 | `VITE_API_BASE_URL` | `http://localhost:8000` | FastAPI base URL |
+| `VITE_OIDC_SIGNUP_ENDPOINT` | `{authority}/protocol/openid-connect/registrations` | Keycloak sign-up form. Empty for Cognito (hosted login has a Sign up link) |
 
 ## Commands
 
@@ -21,7 +22,7 @@ npx playwright test  # e2e tests (requires running stack)
 
 ## Auth flow
 
-1. User clicks **Sign in** → `userManager.signinRedirect()` → redirected to OIDC provider
+1. User clicks **Sign in** → `userManager.signinRedirect()` → redirected to OIDC provider (authorization code + PKCE). The app never sees passwords; **Create account** does the same against the sign-up endpoint
 2. Provider redirects back to `/callback`
 3. `Callback.tsx` calls `signinRedirectCallback()`, stores token in memory, navigates to `/settings`
 4. All API calls inject `Authorization: Bearer {token}` via `fetchWithAuth`

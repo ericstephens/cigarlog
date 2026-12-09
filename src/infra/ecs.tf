@@ -48,11 +48,6 @@ resource "aws_ecs_task_definition" "api" {
           value = aws_cognito_user_pool_client.spa.id
         },
         {
-          # Registration goes through Cognito; disable the Keycloak admin proxy.
-          name  = "KEYCLOAK_ADMIN_URL"
-          value = ""
-        },
-        {
           # The API parses CORS_ORIGINS as a JSON list.
           name  = "CORS_ORIGINS"
           value = jsonencode([for o in split(",", var.cors_origins) : trimspace(o)])

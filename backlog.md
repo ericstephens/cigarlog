@@ -23,7 +23,7 @@ Context: commits `553f4ca`..`890a00a` fixed the email-merge account takeover, mo
 
 - [ ] **Compose `api` service + mock OIDC.** `podman-compose.yml` points the API at `http://oidc:8080/local`. The API now requires `aud` to contain `cigarlog`; not checked whether mock-oauth2-server tokens include it. Verify, or point the compose API at Keycloak. (`./manage.sh api` + Keycloak is verified.)
 - [ ] **Keycloak realm changes no longer re-import automatically.** Keycloak data now persists (`keycloak_data` volume), and `--import-realm` skips an existing realm. Changes to `keycloak/cigarlog-realm.json` need the admin API, or `podman volume rm` to re-import. The `cigarlog-audience` mapper was added both ways on 2026-12-08.
-- [ ] **Real email verification (story 4).** `/v1/auth/register` now creates users with `emailVerified=false`, but the realm has `verifyEmail=false` and no SMTP, so nothing verifies anything. Configure SMTP + `verifyEmail=true`; then consider requiring `email_verified` for Keycloak tokens too (today it's only enforced on the Cognito/userinfo path).
+- [ ] **Real email verification (story 4).** Self-registration (hosted Keycloak page, `prompt=create`) creates users with `emailVerified=false`, but the realm has `verifyEmail=false` and no SMTP, so nothing verifies anything. Configure SMTP + `verifyEmail=true`; then consider requiring `email_verified` for Keycloak tokens too (today it's only enforced on the Cognito/userinfo path).
 - [ ] **`tofu fmt` on `src/infra/cognito.tf`.** Formatting drift predates the review; `tofu fmt -check` fails.
 
 ### Design follow-ups

@@ -1,22 +1,18 @@
 import { useState } from 'react'
 import { userManager } from '../auth/AuthProvider'
 import { Button } from '../components/ui/Button'
-import { Input } from '../components/ui/Input'
-import { FormField } from '../components/ui/FormField'
 
+// Credentials are entered on the identity provider's page (Keycloak / Cognito
+// hosted UI), never in this app. Authorization code + PKCE via redirect.
 export default function LoginPage() {
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
+  async function signIn() {
     setError(null)
     setLoading(true)
     try {
-      await userManager.signinResourceOwnerCredentials({ username: email, password })
-      window.location.replace('/')
+      await userManager.signinRedirect()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       setLoading(false)
@@ -31,34 +27,11 @@ export default function LoginPage() {
           <p className="mt-2 text-sm text-zinc-400">Sign in to your account</p>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4">
-          <FormField label="Email">
-            <Input
-              type="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              autoFocus
-            />
-          </FormField>
+        {error && <p className="mb-4 text-xs text-red-400">{error}</p>}
 
-          <FormField label="Password">
-            <Input
-              type="password"
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </FormField>
-
-          {error && <p className="text-xs text-red-400">{error}</p>}
-
-          <Button type="submit" disabled={loading} className="mt-2 w-full py-2.5">
-            {loading ? 'Signing in…' : 'Sign in'}
-          </Button>
-        </form>
+        <Button onClick={() => void signIn()} disabled={loading} className="w-full py-2.5">
+          {loading ? 'Redirecting…' : 'Sign in'}
+        </Button>
 
         <p className="mt-6 text-center text-sm text-zinc-500">
           New here?{' '}
