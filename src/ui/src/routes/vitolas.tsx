@@ -18,7 +18,8 @@ const schema = z.object({
   length_inches: z.string().optional(),
   ring_gauge: z.coerce.number().int().positive().optional().or(z.literal('')),
 })
-type FormData = z.infer<typeof schema>
+type FormInput = z.input<typeof schema>
+type FormData = z.output<typeof schema>
 
 function VitolaForm({
   initial,
@@ -46,7 +47,7 @@ function VitolaForm({
     },
   })
 
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<FormData>({
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<FormInput, unknown, FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
       name: initial?.name ?? '',

@@ -1,7 +1,7 @@
 import { test } from '@playwright/test'
 
 test.describe('auth flow', () => {
-  test.todo('redirects unauthenticated user to login')
-  test.todo('completes OIDC callback and lands on settings')
-  test.todo('profile update persists display name change')
+  test.fixme('redirects unauthenticated user to login', async () => {})
+  test.fixme('completes OIDC callback and lands on settings', async () => {})
+  test.fixme('profile update persists display name change', async () => {})
 })

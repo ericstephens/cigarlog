@@ -1,4 +1,4 @@
-import '@testing-library/jest-dom'
+import '@testing-library/jest-dom/vitest'
 import { server } from './mocks/server'
 
 // jsdom does not implement HTMLDialogElement.showModal / close.

@@ -1,19 +1,26 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
-import { AuthProvider, useAuth } from '../../auth/AuthProvider'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent } from '@testing-library/react'
+
+// userManager is created at module load, so the mock must exist before import
+// and must be constructible (vitest 4+ rejects arrow functions with `new`).
+const mockManager = vi.hoisted(() => ({
+  getUser: vi.fn(),
+  signinRedirect: vi.fn(),
+  signoutRedirect: vi.fn(),
+  events: {
+    addUserLoaded: vi.fn(),
+    addUserUnloaded: vi.fn(),
+    removeUserLoaded: vi.fn(),
+  },
+}))
 
 vi.mock('oidc-client-ts', () => ({
-  UserManager: vi.fn().mockImplementation(() => ({
-    getUser: vi.fn().mockResolvedValue(null),
-    signinRedirect: vi.fn(),
-    signoutRedirect: vi.fn(),
-    events: {
-      addUserLoaded: vi.fn(),
-      addUserUnloaded: vi.fn(),
-      removeUserLoaded: vi.fn(),
-    },
-  })),
+  UserManager: vi.fn(function () {
+    return mockManager
+  }),
 }))
+
+import { AuthProvider, useAuth } from '../../auth/AuthProvider'
 
 function ShowAuth() {
   const { isAuthenticated } = useAuth()
@@ -21,6 +28,11 @@ function ShowAuth() {
 }
 
 describe('AuthProvider', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockManager.getUser.mockResolvedValue(null)
+  })
+
   it('reports not authenticated when no user', async () => {
     render(
       <AuthProvider>
@@ -30,30 +42,17 @@ describe('AuthProvider', () => {
     expect(await screen.findByText('not-authenticated')).toBeInTheDocument()
   })
 
-  it('exposes login() that calls signinRedirect', async () => {
-    const { UserManager } = await import('oidc-client-ts')
-    const mockSignin = vi.fn()
-    vi.mocked(UserManager).mockImplementation(() => ({
-      getUser: vi.fn().mockResolvedValue(null),
-      signinRedirect: mockSignin,
-      signoutRedirect: vi.fn(),
-      events: {
-        addUserLoaded: vi.fn(),
-        addUserUnloaded: vi.fn(),
-        removeUserLoaded: vi.fn(),
-      },
-    } as never))
-
+  it('exposes login() that calls signinRedirect', () => {
     function TriggerLogin() {
       const { login } = useAuth()
       return <button onClick={() => void login()}>login</button>
     }
-    const { getByRole } = render(
+    render(
       <AuthProvider>
         <TriggerLogin />
       </AuthProvider>,
     )
-    getByRole('button').click()
-    expect(mockSignin).toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button'))
+    expect(mockManager.signinRedirect).toHaveBeenCalled()
   })
 })

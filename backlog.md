@@ -37,7 +37,6 @@ Context: commits `553f4ca`..`890a00a` fixed the email-merge account takeover, mo
 
 ### Test hygiene
 
-- [ ] `npm test` fails 2 files: vitest picks up Playwright `src/tests/e2e/auth.spec.ts` (exclude e2e in `vite.config.ts`), and `AuthProvider.test.tsx` throws a TypeError at load. `./manage.sh test` stops at ui.
 
 - [ ] Router unit tests emit `coroutine ... was never awaited` warnings (`db.add` mocked as `AsyncMock`). Use `MagicMock` for sync session methods.
 - [ ] Alembic `path_separator` deprecation warning in `src/db/alembic.ini`.

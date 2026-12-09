@@ -32,7 +32,10 @@ async def session_factory():
             await conn.execute(text("SELECT 'app_login_upsert'::regproc"))
     except Exception as exc:  # unreachable, or migrations not applied
         await engine.dispose()
-        pytest.skip(f"test DB not available as cigarlog_app: {exc}")
+        msg = f"test DB not available as cigarlog_app: {exc}"
+        if os.environ.get("REQUIRE_DB"):  # CI: a skipped integration test is a failure
+            pytest.fail(msg)
+        pytest.skip(msg)
 
     yield async_sessionmaker(
         bind=engine,

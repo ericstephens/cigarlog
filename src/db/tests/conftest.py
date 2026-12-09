@@ -73,6 +73,8 @@ def db_engine():
     Skips the entire session-dependent test if the DB is unreachable.
     """
     if not _db_reachable():
+        if os.environ.get("REQUIRE_DB"):  # CI: a skipped integration test is a failure
+            pytest.fail("Test database is unreachable and REQUIRE_DB is set")
         pytest.skip("Test database is unreachable — skipping integration tests")
 
     engine = sa.create_engine(TEST_DB_URL, pool_pre_ping=True)
