@@ -251,3 +251,23 @@ override.tf.json
 *.swp
 *.swo
 *~
+
+# --- cigarlog project ---
+# Claude Code
+.claude/worktrees/
+.claude/settings.local.json
+# Local env (copy src/infra/localENV.example)
+src/infra/localENV
+# Node
+node_modules/
+# Terraform / OpenTofu
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+# Secrets
+*.pem
+*.key
+credentials.json

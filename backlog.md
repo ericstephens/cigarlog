@@ -13,11 +13,13 @@ Context: commits `553f4ca`..`890a00a` fixed the email-merge account takeover, mo
 ### Must do before any AWS deployment
 
 - [ ] **Apply infra against the emulator.** `secrets.tf` / migrate task were only checked with `tofu validate`; the emulator (`127.0.0.1:9297`) was down. Confirm it supports Secrets Manager: `source src/infra/localENV && ./manage.sh infra:apply`.
-- [ ] **Fix `src/infra/localENV` values copied from another project.** `TF_VAR_db_password="CHANGE_ME"` and `TF_VAR_notify_from_email=...instructor-system.local`. The migration secret is built from `db_password`, so a wrong value means the migrate task can't connect. Decide the correct values.
+- [ ] **Set real `src/infra/localENV` values.** The file is now gitignored; `src/infra/localENV.example` is the template. Local copy still holds values copied from another project (`db_password`, `notify_from_email` on `instructor-system.local`). The migration secret is built from `db_password`, so a wrong value means the migrate task can't connect.
 - [ ] **Verify migration 0009 on real RDS.** It runs `GRANT cigarlog_login TO CURRENT_USER` + `ALTER FUNCTION ... OWNER TO cigarlog_login` so a non-superuser (RDS master) can hand off ownership. Only tested as a local superuser.
 - [ ] **Build/push/run the migrate image.** `src/db/Dockerfile` exists, but nothing builds it, pushes to the `migrate_ecr_repository_url` output, or runs `aws ecs run-task --task-definition <app>-migrate`. Add a `manage.sh` command (and fold into story 3's pipeline).
 
 ### Verify / small fixes
+
+- [ ] **Keycloak dev user changed.** History rewrite (2026-12-09) replaced the realm's dev user with `admin@cigarlog.local` / `changeme-dev`. Existing `keycloak_data` volume still has the old user; `podman volume rm` to re-import if wanted.
 
 - [ ] **Compose `api` service + mock OIDC.** `podman-compose.yml` points the API at `http://oidc:8080/local`. The API now requires `aud` to contain `cigarlog`; not checked whether mock-oauth2-server tokens include it. Verify, or point the compose API at Keycloak. (`./manage.sh api` + Keycloak is verified.)
 - [ ] **Keycloak realm changes no longer re-import automatically.** Keycloak data now persists (`keycloak_data` volume), and `--import-realm` skips an existing realm. Changes to `keycloak/cigarlog-realm.json` need the admin API, or `podman volume rm` to re-import. The `cigarlog-audience` mapper was added both ways on 2026-12-08.
@@ -35,6 +37,8 @@ Context: commits `553f4ca`..`890a00a` fixed the email-merge account takeover, mo
 - [ ] **Dedicated schema-owner role.** Migrations run as `postgres` / RDS master. Consider a `cigarlog_owner` role that owns the schema, so the master credentials aren't used routinely.
 
 ### Test hygiene
+
+- [ ] `npm test` fails 2 files: vitest picks up Playwright `src/tests/e2e/auth.spec.ts` (exclude e2e in `vite.config.ts`), and `AuthProvider.test.tsx` throws a TypeError at load. `./manage.sh test` stops at ui.
 
 - [ ] Router unit tests emit `coroutine ... was never awaited` warnings (`db.add` mocked as `AsyncMock`). Use `MagicMock` for sync session methods.
 - [ ] Alembic `path_separator` deprecation warning in `src/db/alembic.ini`.
