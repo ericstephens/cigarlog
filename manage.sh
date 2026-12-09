@@ -8,7 +8,23 @@ INFRA_DIR="$REPO_ROOT/src/infra"
 DB_DIR="$REPO_ROOT/src/db"
 API_DIR="$REPO_ROOT/src/api"
 UI_DIR="$REPO_ROOT/src/ui"
-DB_URL="postgresql://postgres:cigarlog_pass_local@127.0.0.1:5433/cigarlog_db"
+# Local dev credentials live in $REPO_ROOT/.env (gitignored; copy .env.example).
+if [[ -f "$REPO_ROOT/.env" ]]; then
+  set -a; source "$REPO_ROOT/.env"; set +a
+fi
+_need_env() {
+  local v missing=0
+  for v in POSTGRES_PASSWORD CIGARLOG_APP_DB_PASSWORD KEYCLOAK_ADMIN KEYCLOAK_ADMIN_PASSWORD; do
+    if [[ -z "${!v:-}" ]]; then echo "Error: $v not set. cp .env.example .env" >&2; missing=1; fi
+  done
+  [[ $missing -eq 0 ]] || exit 1
+}
+case "${1:-help}" in help|-h|--help|install) ;; *) _need_env ;; esac
+MIGRATE_DB_URL="postgresql+psycopg2://postgres:${POSTGRES_PASSWORD:-}@127.0.0.1:5433/cigarlog_db"
+APP_DB_URL="postgresql+asyncpg://cigarlog_app:${CIGARLOG_APP_DB_PASSWORD:-}@127.0.0.1:5433/cigarlog_db"
+# Test suites: point at the test DB with the same local credentials.
+export TEST_DB_URL="${TEST_DB_URL:-postgresql+psycopg2://postgres:${POSTGRES_PASSWORD:-}@127.0.0.1:5433/cigarlog_test_db}"
+export APP_TEST_DB_URL="${APP_TEST_DB_URL:-postgresql+asyncpg://cigarlog_app:${CIGARLOG_APP_DB_PASSWORD:-}@127.0.0.1:5433/cigarlog_test_db}"
 
 cmd="${1:-help}"
 shift || true
@@ -52,7 +68,7 @@ _env_file() {
   fi
 
   cat > "$API_DIR/.env" <<EOF
-DATABASE_URL=postgresql+asyncpg://cigarlog_app:CHANGE_ME@127.0.0.1:5433/cigarlog_db
+DATABASE_URL=$APP_DB_URL
 OIDC_ISSUER=$issuer
 JWT_AUDIENCE=$client_id
 DEBUG=false
@@ -103,7 +119,7 @@ case "$cmd" in
     $COMPOSE up -d postgres keycloak
     echo ""
     echo "  Postgres  : localhost:5433  (db: cigarlog_db)"
-    echo "  Keycloak  : http://localhost:8081  (admin / admin)"
+    echo "  Keycloak  : http://localhost:8081  ($KEYCLOAK_ADMIN / see .env)"
     echo ""
     echo "Keycloak takes ~30s to be ready. Check: ./manage.sh logs keycloak"
     echo "Next: ./manage.sh migrate"
@@ -145,7 +161,7 @@ case "$cmd" in
     echo "Starting Keycloak (port 8081)..."
     $COMPOSE up -d keycloak
     echo ""
-    echo "  Keycloak admin UI : http://localhost:8081  (admin / admin)"
+    echo "  Keycloak admin UI : http://localhost:8081  ($KEYCLOAK_ADMIN / see .env)"
     echo "  Realm issuer      : http://localhost:8081/realms/cigarlog"
     echo "  Test user         : admin@cigarlog.local / changeme-dev"
     echo ""
@@ -158,7 +174,7 @@ case "$cmd" in
   migrate)
     echo "Applying Alembic migrations..."
     cd "$DB_DIR"
-    alembic upgrade head
+    DATABASE_URL="$MIGRATE_DB_URL" alembic upgrade head
     echo "Done."
     ;;
 
@@ -166,18 +182,19 @@ case "$cmd" in
     STEPS="${1:-1}"
     echo "Rolling back $STEPS migration(s)..."
     cd "$DB_DIR"
-    alembic downgrade "-$STEPS"
+    DATABASE_URL="$MIGRATE_DB_URL" alembic downgrade "-$STEPS"
     ;;
 
   migrate:status)
-    cd "$DB_DIR" && alembic current
+    cd "$DB_DIR" && DATABASE_URL="$MIGRATE_DB_URL" alembic current
     ;;
 
   # ── Dev servers ─────────────────────────────────────────────────────────────
   api)
     # Defaults to Keycloak; override OIDC_ISSUER + JWT_AUDIENCE for other providers
     cd "$API_DIR"
-    DATABASE_URL="postgresql+asyncpg://cigarlog_app:CHANGE_ME@127.0.0.1:5433/cigarlog_db" \
+    APP_ENV=dev \
+    DATABASE_URL="$APP_DB_URL" \
     OIDC_ISSUER="${OIDC_ISSUER:-http://localhost:8081/realms/cigarlog}" \
     JWT_AUDIENCE="${JWT_AUDIENCE:-cigarlog}" \
     KEYCLOAK_ADMIN_URL="${KEYCLOAK_ADMIN_URL:-http://localhost:8081}" \

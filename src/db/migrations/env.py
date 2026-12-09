@@ -24,6 +24,10 @@ if config.config_file_name is not None:
 database_url = os.environ.get("DATABASE_URL")
 if database_url:
     config.set_main_option("sqlalchemy.url", database_url)
+if not config.get_main_option("sqlalchemy.url"):
+    raise RuntimeError(
+        "No database URL. Set DATABASE_URL (./manage.sh migrate sets it from .env)."
+    )
 
 # ---------------------------------------------------------------------------
 # Make sure src/db is importable so models can be found.

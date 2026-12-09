@@ -151,6 +151,8 @@ activemq-data/
 
 # Environments
 .env
+.env.*
+!.env.example
 .envrc
 .venv
 env/
@@ -235,7 +237,6 @@ dist/
 *.tfstate
 *.tfstate.*
 *.tfstate.backup
-.terraform.lock.hcl
 *.tfplan
 crash.log
 crash.*.log

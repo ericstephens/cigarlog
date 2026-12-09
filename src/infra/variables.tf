@@ -26,7 +26,7 @@ variable "db_password" {
   description = "RDS master password"
   type        = string
   sensitive   = true
-  default     = "cigarlog_pass_local"
+  # No default: must come from TF_VAR_db_password (see localENV.example).
 }
 
 variable "app_db_password" {

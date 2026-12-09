@@ -33,7 +33,6 @@ Context: commits `553f4ca`..`890a00a` fixed the email-merge account takeover, mo
 - [ ] **One transaction per request (optional).** The `after_begin` listener (`RLSSession`) re-applies identity after each commit. A cleaner model is one transaction per request (no mid-request commits); touches every router.
 - [ ] **Blocking HTTP in async path.** `app/auth/jwt.py` uses sync `httpx.get` for discovery/JWKS/userinfo; on a cache miss it blocks the event loop. Switch to `httpx.AsyncClient`.
 - [ ] **Cognito email via token instead of userinfo (optional).** A pre-token-generation Lambda could put `email` in the access token and remove the userinfo round trip (cached 5 min per user today).
-- [ ] **Dev defaults in `app/config.py`.** `DATABASE_URL`, `KEYCLOAK_ADMIN_USER/PASSWORD` default to local dev values. Fail fast if they're unset outside dev rather than silently using them.
 - [ ] **Dedicated schema-owner role.** Migrations run as `postgres` / RDS master. Consider a `cigarlog_owner` role that owns the schema, so the master credentials aren't used routinely.
 
 ### Test hygiene

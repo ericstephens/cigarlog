@@ -1,10 +1,15 @@
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_DEV_DATABASE_URL = "postgresql+asyncpg://cigarlog_app:CHANGE_ME@127.0.0.1:5433/cigarlog_db"
+_DEV_KEYCLOAK_ADMIN_PASSWORD = "admin"
 
 
 class Settings(BaseSettings):
-    DATABASE_URL: str = (
-        "postgresql+asyncpg://cigarlog_app:CHANGE_ME@127.0.0.1:5433/cigarlog_db"
-    )
+    # "dev" allows the local defaults below. Anything else (the default) refuses
+    # to start with them, so a deployed container can't silently use dev creds.
+    APP_ENV: str = "prod"
+    DATABASE_URL: str = _DEV_DATABASE_URL
     OIDC_ISSUER: str = "http://localhost:8081/realms/cigarlog"
     JWT_AUDIENCE: str = "cigarlog"
     DEBUG: bool = False
@@ -15,9 +20,25 @@ class Settings(BaseSettings):
     KEYCLOAK_ADMIN_URL: str = "http://localhost:8081"
     KEYCLOAK_REALM: str = "cigarlog"
     KEYCLOAK_ADMIN_USER: str = "admin"
-    KEYCLOAK_ADMIN_PASSWORD: str = "admin"
+    KEYCLOAK_ADMIN_PASSWORD: str = _DEV_KEYCLOAK_ADMIN_PASSWORD
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @model_validator(mode="after")
+    def _no_dev_credentials_outside_dev(self) -> "Settings":
+        if self.APP_ENV == "dev":
+            return self
+        problems = []
+        if self.DATABASE_URL == _DEV_DATABASE_URL or ":CHANGE_ME@" in self.DATABASE_URL:
+            problems.append("DATABASE_URL")
+        if self.KEYCLOAK_ADMIN_URL and self.KEYCLOAK_ADMIN_PASSWORD == _DEV_KEYCLOAK_ADMIN_PASSWORD:
+            problems.append("KEYCLOAK_ADMIN_PASSWORD")
+        if problems:
+            raise ValueError(
+                f"APP_ENV={self.APP_ENV!r} but {', '.join(problems)} still use dev defaults. "
+                "Set real values, or APP_ENV=dev for local runs."
+            )
+        return self
 
 
 settings = Settings()

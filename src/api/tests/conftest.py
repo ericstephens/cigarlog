@@ -4,6 +4,7 @@ Test configuration and shared fixtures.
 Unit tests mock out the database and JWT verification entirely.
 Integration tests (marked @pytest.mark.integration) require a live DB.
 """
+import os
 import uuid
 from datetime import datetime, timezone
 from typing import AsyncGenerator
@@ -13,6 +14,9 @@ import pytest
 import pytest_asyncio
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+
+# Tests run with local dev defaults; must be set before app.config is imported.
+os.environ.setdefault("APP_ENV", "dev")
 
 # Fixed test claims returned by mock verify_token
 TEST_CLAIMS = {"sub": "test-idp-001", "email": "test@example.com"}

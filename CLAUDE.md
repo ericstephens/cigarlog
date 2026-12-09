@@ -17,6 +17,8 @@ Multi-user cigar log: React SPA → FastAPI → PostgreSQL (RLS). OIDC auth (Key
 
 ## Commands (run from repo root)
 
+First run: `cp .env.example .env` (local dev credentials; read by podman-compose and manage.sh).
+
 - `./manage.sh up` / `down` / `ps` / `logs` — local stack (podman-compose: postgres :5433, keycloak :8081)
 - `./manage.sh migrate` — alembic upgrade head
 - `./manage.sh api` / `ui` — run API (:8000) / UI (:5173)
@@ -43,5 +45,6 @@ DB integration tests auto-skip if Postgres is down — a green run without the s
 ## Conventions
 
 - Roles: `member`, `curator`, `admin`. Catalog writes are admin/curator only.
-- Secrets never in git. Local env files: `src/infra/localENV`, `src/api/.env`, `src/ui/.env.local` (all ignored).
+- Secrets never in git. Local env files: `.env`, `src/infra/localENV`, `src/api/.env`, `src/ui/.env.local` (all ignored; templates end in `.example`).
+- The API refuses dev-default credentials unless `APP_ENV=dev` (`app/config.py`). `manage.sh api`, compose and API tests set it.
 - Commit per logical change; message says why.
