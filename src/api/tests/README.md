@@ -19,11 +19,11 @@ pytest tests/
 ## Integration tests
 
 Tests marked `@pytest.mark.integration` require a live PostgreSQL instance.
-Set `DATABASE_URL` before running:
+They connect as `cigarlog_app` via `APP_TEST_DB_URL`. `./manage.sh test:api` derives it
+from the repo-root `.env`. Set `REQUIRE_DB=1` to fail (not skip) when the DB is unreachable.
 
 ```bash
-DATABASE_URL=postgresql+asyncpg://postgres:cigarlog_pass_local@127.0.0.1:5432/cigarlog_db \
-  pytest tests/ -m integration
+./manage.sh test:api -m integration
 ```
 
 ## Fixtures (conftest.py)

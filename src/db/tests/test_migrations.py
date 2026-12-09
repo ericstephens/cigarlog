@@ -25,7 +25,7 @@ def _run_alembic(direction: str, revision: str = "head") -> None:
     from alembic import command
 
     cfg = Config(str(_ALEMBIC_INI))
-    cfg.set_main_option("sqlalchemy.url", TEST_DB_URL)
+    cfg.set_main_option("sqlalchemy.url", TEST_DB_URL.replace("%", "%%"))  # configparser escapes
 
     if direction == "upgrade":
         command.upgrade(cfg, revision)

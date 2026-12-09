@@ -43,7 +43,7 @@ def migrated_engine(db_engine):
     from conftest import TEST_DB_URL
 
     cfg = Config(str(_ALEMBIC_INI))
-    cfg.set_main_option("sqlalchemy.url", TEST_DB_URL)
+    cfg.set_main_option("sqlalchemy.url", TEST_DB_URL.replace("%", "%%"))  # configparser escapes
     command.upgrade(cfg, "head")
     return db_engine
 

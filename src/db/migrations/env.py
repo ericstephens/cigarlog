@@ -23,7 +23,8 @@ if config.config_file_name is not None:
 # Allow DATABASE_URL env var to override the ini file sqlalchemy.url.
 database_url = os.environ.get("DATABASE_URL")
 if database_url:
-    config.set_main_option("sqlalchemy.url", database_url)
+    # configparser treats % as interpolation; URL-encoded passwords contain %XX.
+    config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 if not config.get_main_option("sqlalchemy.url"):
     raise RuntimeError(
         "No database URL. Set DATABASE_URL (./manage.sh migrate sets it from .env)."

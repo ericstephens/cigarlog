@@ -31,7 +31,8 @@ pytest src/db/tests/ -v
 Integration tests expect a Postgres database at:
 
 ```
-postgresql+psycopg2://postgres:cigarlog_pass_local@127.0.0.1:5432/cigarlog_test_db
+postgresql+psycopg2://postgres:<POSTGRES_PASSWORD>@127.0.0.1:5433/cigarlog_test_db
+# ./manage.sh test:db sets TEST_DB_URL from the repo-root .env
 ```
 
 Create it once:

@@ -20,11 +20,14 @@ _need_env() {
   [[ $missing -eq 0 ]] || exit 1
 }
 case "${1:-help}" in help|-h|--help|install) ;; *) _need_env ;; esac
-MIGRATE_DB_URL="postgresql+psycopg2://postgres:${POSTGRES_PASSWORD:-}@127.0.0.1:5433/cigarlog_db"
-APP_DB_URL="postgresql+asyncpg://cigarlog_app:${CIGARLOG_APP_DB_PASSWORD:-}@127.0.0.1:5433/cigarlog_db"
+_urlenc() { python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"; }
+PG_PW_ENC="$(_urlenc "${POSTGRES_PASSWORD:-}")"
+APP_PW_ENC="$(_urlenc "${CIGARLOG_APP_DB_PASSWORD:-}")"
+MIGRATE_DB_URL="postgresql+psycopg2://postgres:${PG_PW_ENC}@127.0.0.1:5433/cigarlog_db"
+APP_DB_URL="postgresql+asyncpg://cigarlog_app:${APP_PW_ENC}@127.0.0.1:5433/cigarlog_db"
 # Test suites: point at the test DB with the same local credentials.
-export TEST_DB_URL="${TEST_DB_URL:-postgresql+psycopg2://postgres:${POSTGRES_PASSWORD:-}@127.0.0.1:5433/cigarlog_test_db}"
-export APP_TEST_DB_URL="${APP_TEST_DB_URL:-postgresql+asyncpg://cigarlog_app:${CIGARLOG_APP_DB_PASSWORD:-}@127.0.0.1:5433/cigarlog_test_db}"
+export TEST_DB_URL="${TEST_DB_URL:-postgresql+psycopg2://postgres:${PG_PW_ENC}@127.0.0.1:5433/cigarlog_test_db}"
+export APP_TEST_DB_URL="${APP_TEST_DB_URL:-postgresql+asyncpg://cigarlog_app:${APP_PW_ENC}@127.0.0.1:5433/cigarlog_test_db}"
 
 cmd="${1:-help}"
 shift || true

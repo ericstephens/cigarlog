@@ -1,4 +1,5 @@
 from pydantic import model_validator
+from sqlalchemy.engine import make_url
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DEV_DATABASE_URL = "postgresql+asyncpg://cigarlog_app:CHANGE_ME@127.0.0.1:5433/cigarlog_db"
@@ -29,7 +30,17 @@ class Settings(BaseSettings):
         if self.APP_ENV == "dev":
             return self
         problems = []
-        if self.DATABASE_URL == _DEV_DATABASE_URL or ":CHANGE_ME@" in self.DATABASE_URL:
+        try:
+            db = make_url(self.DATABASE_URL)
+        except Exception:
+            db = None
+        if (
+            db is None
+            or self.DATABASE_URL == _DEV_DATABASE_URL
+            or not db.password
+            or db.password in ("CHANGE_ME", "changeme", "password")
+            or db.username == "postgres"  # superuser bypasses RLS
+        ):
             problems.append("DATABASE_URL")
         if self.KEYCLOAK_ADMIN_URL and self.KEYCLOAK_ADMIN_PASSWORD == _DEV_KEYCLOAK_ADMIN_PASSWORD:
             problems.append("KEYCLOAK_ADMIN_PASSWORD")

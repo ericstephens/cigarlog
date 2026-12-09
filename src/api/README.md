@@ -16,12 +16,13 @@ The API will be available at `http://localhost:8000`.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `DATABASE_URL` | `postgresql+asyncpg://postgres:cigarlog_pass_local@127.0.0.1:5432/cigarlog_db` | Async PostgreSQL connection string |
+| `APP_ENV` | `prod` | `dev` allows the local dev defaults; anything else refuses them at startup |
+| `DATABASE_URL` | dev: `cigarlog_app` on `127.0.0.1:5433` | Async URL. Must use the least-privilege `cigarlog_app` role, never `postgres` (bypasses RLS) |
 | `OIDC_ISSUER` | `http://localhost:8080/local` | OIDC provider issuer URL (used to fetch JWKS and verify `iss` claim) |
 | `JWT_AUDIENCE` | `cigarlog` | Expected `aud` claim in JWTs |
 | `DEBUG` | `false` | Enable SQLAlchemy echo and FastAPI debug mode |
 
-Create a `.env` file in `src/api/` to override defaults locally.
+Locally, `./manage.sh api` sets these from the repo-root `.env` (copy `.env.example`).
 
 ## Running tests
 

@@ -24,7 +24,7 @@ After that a Postgres instance is reachable at `127.0.0.1:5433` with:
 | Setting  | Value                |
 |----------|----------------------|
 | user     | `postgres`           |
-| password | `cigarlog_pass_local`|
+| password | `POSTGRES_PASSWORD` in repo-root `.env` |
 | database | `cigarlog_db`        |
 
 The test suite uses a separate `cigarlog_test_db` database on the same host

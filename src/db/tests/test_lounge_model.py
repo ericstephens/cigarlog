@@ -77,7 +77,7 @@ def test_insert_and_query_lounge(db_connection):
 
     _ALEMBIC_INI = pathlib.Path(__file__).resolve().parent.parent / "alembic.ini"
     cfg = Config(str(_ALEMBIC_INI))
-    cfg.set_main_option("sqlalchemy.url", TEST_DB_URL)
+    cfg.set_main_option("sqlalchemy.url", TEST_DB_URL.replace("%", "%%"))  # configparser escapes
     command.upgrade(cfg, "head")
 
     lounge_id = uuid.uuid4()

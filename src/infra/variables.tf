@@ -27,12 +27,20 @@ variable "db_password" {
   type        = string
   sensitive   = true
   # No default: must come from TF_VAR_db_password (see localENV.example).
+  validation {
+    condition     = length(var.db_password) >= 16 && !contains(["CHANGE_ME", "changeme", "password"], var.db_password)
+    error_message = "db_password must be at least 16 characters and not a placeholder. Set TF_VAR_db_password."
+  }
 }
 
 variable "app_db_password" {
   description = "Password for the API's least-privilege DB role (cigarlog_app); set by migrations"
   type        = string
   sensitive   = true
+  validation {
+    condition     = length(var.app_db_password) >= 16 && !contains(["CHANGE_ME", "changeme", "password"], var.app_db_password)
+    error_message = "app_db_password must be at least 16 characters and not a placeholder. Set TF_VAR_app_db_password."
+  }
 }
 
 variable "secret_recovery_window_days" {

@@ -40,7 +40,7 @@ def _ensure_migrated():
     from alembic import command
 
     cfg = Config(str(_ALEMBIC_INI))
-    cfg.set_main_option("sqlalchemy.url", TEST_DB_URL)
+    cfg.set_main_option("sqlalchemy.url", TEST_DB_URL.replace("%", "%%"))  # configparser escapes
     command.upgrade(cfg, "head")
 
 

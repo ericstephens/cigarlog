@@ -34,7 +34,7 @@ def app_engine(db_engine):
     from alembic.config import Config
 
     cfg = Config(str(_ALEMBIC_INI))
-    cfg.set_main_option("sqlalchemy.url", TEST_DB_URL)
+    cfg.set_main_option("sqlalchemy.url", TEST_DB_URL.replace("%", "%%"))  # configparser escapes
     command.upgrade(cfg, "head")
 
     engine = sa.create_engine(APP_DB_URL)
