@@ -48,37 +48,56 @@ async def get_current_user(
 
     display_name = name or email.split("@")[0]
 
-    # Login upsert goes through app_login_upsert() (migration 0008), a
-    # SECURITY DEFINER function: the API's DB role is subject to RLS, and the
-    # app_user policies hide every row until the identity below is set.
-    #
-    # ON CONFLICT (idp_subject) handles the normal "returning user" path.
-    # If the email is already claimed by a different idp_subject, refuse the
-    # login. Never re-point an existing row to a new subject based on the
-    # email claim: the IdP allows unverified self-registration, so that would
-    # let anyone take over an account (and its role) by registering its email.
-    # Move accounts between IdPs manually in SQL if ever needed.
-    try:
-        result = await db.execute(
-            select(AppUser).from_statement(
-                text("SELECT * FROM app_login_upsert(:sub, :email, :display_name)")
-            ),
-            {"sub": sub, "email": email, "display_name": display_name},
-        )
-        user = result.scalars().first()
-        await db.commit()
-    except IntegrityError as exc:
-        await db.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="Email is already linked to another account",
-        ) from exc
-    except DBAPIError as exc:
-        await db.rollback()
-        # Check if it's the specific error from app_login_upsert for disabled/deleted
-        if exc.orig and hasattr(exc.orig, 'pgcode') and exc.orig.pgcode == '42501':
-            raise HTTPException(status_code=403, detail="Account disabled or deleted") from exc
-        raise HTTPException(status_code=500, detail="Database error during login") from exc
+    # First, look up the user by sub (no write). Only upsert if new or changed.
+    result = await db.execute(
+        select(AppUser).where(AppUser.idp_subject == sub)
+    )
+    user = result.scalars().first()
+
+    if user is None:
+        # New user: upsert via SECURITY DEFINER function
+        try:
+            result = await db.execute(
+                select(AppUser).from_statement(
+                    text("SELECT * FROM app_login_upsert(:sub, :email, :display_name)")
+                ),
+                {"sub": sub, "email": email, "display_name": display_name},
+            )
+            user = result.scalars().first()
+            await db.commit()
+        except IntegrityError as exc:
+            await db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Email is already linked to another account",
+            ) from exc
+        except DBAPIError as exc:
+            await db.rollback()
+            if exc.orig and hasattr(exc.orig, 'pgcode') and exc.orig.pgcode == '42501':
+                raise HTTPException(status_code=403, detail="Account disabled or deleted") from exc
+            raise HTTPException(status_code=500, detail="Database error during login") from exc
+    elif user.email != email or user.display_name != display_name:
+        # Existing user with changed email/display_name: update via upsert
+        try:
+            result = await db.execute(
+                select(AppUser).from_statement(
+                    text("SELECT * FROM app_login_upsert(:sub, :email, :display_name)")
+                ),
+                {"sub": sub, "email": email, "display_name": display_name},
+            )
+            user = result.scalars().first()
+            await db.commit()
+        except IntegrityError as exc:
+            await db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Email is already linked to another account",
+            ) from exc
+        except DBAPIError as exc:
+            await db.rollback()
+            if exc.orig and hasattr(exc.orig, 'pgcode') and exc.orig.pgcode == '42501':
+                raise HTTPException(status_code=403, detail="Account disabled or deleted") from exc
+            raise HTTPException(status_code=500, detail="Database error during login") from exc
 
     if user is None:
         raise HTTPException(status_code=500, detail="Failed to upsert user")

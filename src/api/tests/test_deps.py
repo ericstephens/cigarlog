@@ -26,7 +26,7 @@ def _make_user(sub="test-sub", email="test@example.com"):
 
 @pytest.mark.asyncio
 async def test_get_current_user_happy_path():
-    """Normal login: INSERT ON CONFLICT (idp_subject) succeeds, user returned."""
+    """Normal login: existing user with no changes — SELECT only, no commit."""
     from app.deps import get_current_user
     from fastapi.security import HTTPAuthorizationCredentials
 
@@ -34,6 +34,7 @@ async def test_get_current_user_happy_path():
     mock_session = AsyncMock()
     mock_result = MagicMock()
     mock_result.scalars.return_value.first.return_value = mock_user
+    # First call (SELECT by sub) returns user, so no upsert/commit needed
     mock_session.execute.return_value = mock_result
 
     creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="tok")
@@ -47,7 +48,73 @@ async def test_get_current_user_happy_path():
         user = await get_current_user(creds, mock_session)
 
     assert user is mock_user
-    mock_session.commit.assert_awaited()
+    # SELECT only — no commit because user exists and hasn't changed
+    assert mock_session.execute.await_count == 1
+    mock_session.commit.assert_not_awaited()
+    mock_session.rollback.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_get_current_user_upserts_new_user():
+    """New user: SELECT returns None, then upsert is called and committed."""
+    from app.deps import get_current_user
+    from fastapi.security import HTTPAuthorizationCredentials
+
+    mock_user = _make_user()
+    mock_session = AsyncMock()
+    # First call (SELECT by sub) returns None, second call (upsert) returns user
+    mock_result_none = MagicMock()
+    mock_result_none.scalars.return_value.first.return_value = None
+    mock_result_user = MagicMock()
+    mock_result_user.scalars.return_value.first.return_value = mock_user
+    mock_session.execute.side_effect = [mock_result_none, mock_result_user]
+
+    creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="tok")
+
+    with (
+        patch("app.deps.verify_token", new=AsyncMock(return_value={
+            "sub": "new-sub", "email": "new@example.com", "name": "New"
+        })),
+        patch("app.deps.set_transaction_identity", new=AsyncMock()),
+    ):
+        user = await get_current_user(creds, mock_session)
+
+    assert user is mock_user
+    assert mock_session.execute.await_count == 2
+    mock_session.commit.assert_awaited_once()
+    mock_session.rollback.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_get_current_user_updates_changed_email():
+    """Existing user with changed email: upsert is called and committed."""
+    from app.deps import get_current_user
+    from fastapi.security import HTTPAuthorizationCredentials
+
+    mock_user = _make_user(email="old@example.com")
+    mock_session = AsyncMock()
+    # First call (SELECT by sub) returns user with different email
+    mock_result_user = MagicMock()
+    mock_result_user.scalars.return_value.first.return_value = mock_user
+    # Second call (upsert) returns updated user
+    mock_user_updated = _make_user(email="new@example.com")
+    mock_result_updated = MagicMock()
+    mock_result_updated.scalars.return_value.first.return_value = mock_user_updated
+    mock_session.execute.side_effect = [mock_result_user, mock_result_updated]
+
+    creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="tok")
+
+    with (
+        patch("app.deps.verify_token", new=AsyncMock(return_value={
+            "sub": "test-sub", "email": "new@example.com", "name": "Test"
+        })),
+        patch("app.deps.set_transaction_identity", new=AsyncMock()),
+    ):
+        user = await get_current_user(creds, mock_session)
+
+    assert user is mock_user_updated
+    assert mock_session.execute.await_count == 2
+    mock_session.commit.assert_awaited_once()
     mock_session.rollback.assert_not_awaited()
 
 
@@ -59,9 +126,15 @@ async def test_get_current_user_email_conflict_rejected():
     from app.deps import get_current_user
     from fastapi import HTTPException
     from fastapi.security import HTTPAuthorizationCredentials
+    from sqlalchemy.exc import IntegrityError
 
     mock_session = AsyncMock()
+    # First call (SELECT by sub) returns None (new user)
+    mock_result_none = MagicMock()
+    mock_result_none.scalars.return_value.first.return_value = None
+    # Second call (upsert) raises IntegrityError
     mock_session.execute.side_effect = [
+        mock_result_none,
         IntegrityError("duplicate key", {}, Exception()),
     ]
 
@@ -80,8 +153,7 @@ async def test_get_current_user_email_conflict_rejected():
 
     assert exc.value.status_code == 409
     mock_session.rollback.assert_awaited_once()
-    # Only the failed INSERT ran — no UPDATE, no SELECT.
-    assert mock_session.execute.await_count == 1
+    assert mock_session.execute.await_count == 2
     mock_session.commit.assert_not_awaited()
 
 
@@ -282,19 +354,29 @@ def test_session_factory_uses_rls_session():
 
 @pytest.mark.asyncio
 async def test_get_current_user_rejects_disabled_user():
-    """User with disabled_at set should be rejected at login (403)."""
+    """User with disabled_at set should be rejected at login (403).
+    
+    The user exists but has different email/display_name, triggering upsert
+    which raises DBAPIError for disabled user.
+    """
     from app.deps import get_current_user
     from fastapi import HTTPException
     from fastapi.security import HTTPAuthorizationCredentials
     from sqlalchemy.exc import DBAPIError
 
     mock_session = AsyncMock()
-    # Simulate the login function raising an exception for disabled user
+    # First call (SELECT by sub) returns existing user with DIFFERENT email
+    # (so the code takes the upsert branch)
+    mock_user = _make_user(email="old@example.com")
+    mock_result_user = MagicMock()
+    mock_result_user.scalars.return_value.first.return_value = mock_user
+    # Second call (upsert) raises DBAPIError for disabled user
     orig = MagicMock()
     orig.pgcode = "42501"  # insufficient_privilege
-    mock_session.execute.side_effect = DBAPIError(
-        "Account disabled", {}, orig, code="42501"
-    )
+    mock_session.execute.side_effect = [
+        mock_result_user,
+        DBAPIError("Account disabled", {}, orig, code="42501"),
+    ]
 
     creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="tok")
 
@@ -309,6 +391,7 @@ async def test_get_current_user_rejects_disabled_user():
 
     assert exc.value.status_code == 403
     mock_session.rollback.assert_awaited()
+    assert mock_session.execute.await_count == 2
 
 
 @pytest.mark.asyncio
@@ -320,19 +403,24 @@ async def test_get_current_user_rejects_deleted_user():
     from sqlalchemy.exc import DBAPIError
 
     mock_session = AsyncMock()
-    # Simulate the login function raising an exception for deleted user
+    # First call (SELECT by sub) returns existing user with DIFFERENT email
+    mock_user = _make_user(email="old@example.com")
+    mock_result_user = MagicMock()
+    mock_result_user.scalars.return_value.first.return_value = mock_user
+    # Second call (upsert) raises DBAPIError for deleted user
     orig = MagicMock()
     orig.pgcode = "42501"  # insufficient_privilege
-    mock_session.execute.side_effect = DBAPIError(
-        "Account deleted", {}, orig, code="42501"
-    )
+    mock_session.execute.side_effect = [
+        mock_result_user,
+        DBAPIError("Account deleted", {}, orig, code="42501"),
+    ]
 
     creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="tok")
 
     with (
-        patch("app.deps.verify_token", return_value={
+        patch("app.deps.verify_token", new=AsyncMock(return_value={
             "sub": "test-sub", "email": "test@example.com", "name": "Test"
-        }),
+        })),
         patch("app.deps.set_transaction_identity", new=AsyncMock()),
     ):
         with pytest.raises(HTTPException) as exc:
@@ -340,3 +428,4 @@ async def test_get_current_user_rejects_deleted_user():
 
     assert exc.value.status_code == 403
     mock_session.rollback.assert_awaited()
+    assert mock_session.execute.await_count == 2

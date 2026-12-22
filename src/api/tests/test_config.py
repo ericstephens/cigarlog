@@ -5,10 +5,17 @@ from pydantic import ValidationError
 from app.config import Settings
 
 REAL_URL = "postgresql+asyncpg://cigarlog_app:s3cr3t-Long-Value@db:5432/cigarlog_db"
+REAL_OIDC = "https://auth.example.com/realms/cigarlog"
+REAL_CORS = ["https://app.example.com", "https://admin.example.com"]
 
 
 def _prod(**kw):
-    base = {"APP_ENV": "prod", "DATABASE_URL": REAL_URL}
+    base = {
+        "APP_ENV": "prod",
+        "DATABASE_URL": REAL_URL,
+        "OIDC_ISSUER": REAL_OIDC,
+        "CORS_ORIGINS": REAL_CORS,
+    }
     base.update(kw)
     return Settings(_env_file=None, **base)
 

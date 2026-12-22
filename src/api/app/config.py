@@ -34,6 +34,10 @@ class Settings(BaseSettings):
             or db.username == "postgres"  # superuser bypasses RLS
         ):
             problems.append("DATABASE_URL")
+        if self.OIDC_ISSUER.startswith("http://localhost"):
+            problems.append("OIDC_ISSUER (localhost)")
+        if any(o.startswith("http://localhost") for o in self.CORS_ORIGINS):
+            problems.append("CORS_ORIGINS (localhost)")
         if problems:
             raise ValueError(
                 f"APP_ENV={self.APP_ENV!r} but {', '.join(problems)} still use dev defaults. "

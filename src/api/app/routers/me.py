@@ -40,8 +40,9 @@ async def patch_me(
         params["display_name"] = update.display_name
 
     if update.unit_system is not None:
-        # Inline cast required — asyncpg cannot bind str → unit_system enum
-        sets.append(f"unit_system = '{update.unit_system}'::unit_system")
+        # Bound parameter with cast — asyncpg cannot bind str → unit_system enum directly
+        sets.append("unit_system = :unit_system::unit_system")
+        params["unit_system"] = update.unit_system
 
     if update.timezone is not None:
         sets.append("timezone = :timezone")
