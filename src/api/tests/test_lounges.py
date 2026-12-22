@@ -31,6 +31,8 @@ def _db_override_rows(rows):
     result = MagicMock()
     result.scalars.return_value.all.return_value = rows
     mock_session.execute.return_value = result
+    mock_session.add = MagicMock()  # db.add() is sync in SQLAlchemy 2.0
+    mock_session.commit = AsyncMock()
 
     async def _dep():
         yield mock_session
@@ -54,6 +56,8 @@ def _db_override_single(single):
             obj.updated_at = _NOW
 
     mock_session.refresh = _refresh
+    mock_session.add = MagicMock()  # db.add() is sync in SQLAlchemy 2.0
+    mock_session.commit = AsyncMock()
 
     async def _dep():
         yield mock_session

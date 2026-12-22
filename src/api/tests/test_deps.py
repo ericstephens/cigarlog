@@ -32,6 +32,7 @@ async def test_get_current_user_happy_path():
 
     mock_user = _make_user()
     mock_session = AsyncMock()
+    mock_session.expunge = MagicMock()  # expunge is sync in SQLAlchemy
     mock_result = MagicMock()
     mock_result.scalars.return_value.first.return_value = mock_user
     # First call (SELECT by sub) returns user, so no upsert/commit needed
@@ -62,6 +63,7 @@ async def test_get_current_user_upserts_new_user():
 
     mock_user = _make_user()
     mock_session = AsyncMock()
+    mock_session.expunge = MagicMock()  # expunge is sync in SQLAlchemy
     # First call (SELECT by sub) returns None, second call (upsert) returns user
     mock_result_none = MagicMock()
     mock_result_none.scalars.return_value.first.return_value = None
@@ -93,6 +95,7 @@ async def test_get_current_user_updates_changed_email():
 
     mock_user = _make_user(email="old@example.com")
     mock_session = AsyncMock()
+    mock_session.expunge = MagicMock()  # expunge is sync in SQLAlchemy
     # First call (SELECT by sub) returns user with different email
     mock_result_user = MagicMock()
     mock_result_user.scalars.return_value.first.return_value = mock_user
@@ -129,6 +132,7 @@ async def test_get_current_user_email_conflict_rejected():
     from sqlalchemy.exc import IntegrityError
 
     mock_session = AsyncMock()
+    mock_session.expunge = MagicMock()  # expunge is sync in SQLAlchemy
     # First call (SELECT by sub) returns None (new user)
     mock_result_none = MagicMock()
     mock_result_none.scalars.return_value.first.return_value = None
@@ -165,6 +169,7 @@ async def test_get_current_user_missing_email_raises_401():
 
     creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="tok")
     mock_session = AsyncMock()
+    mock_session.expunge = MagicMock()  # expunge is sync in SQLAlchemy
 
     # No email in the token and none from userinfo -> 401, no DB access.
     with (
@@ -185,6 +190,7 @@ async def test_get_current_user_uses_verified_userinfo_email():
     from fastapi.security import HTTPAuthorizationCredentials
 
     mock_session = AsyncMock()
+    mock_session.expunge = MagicMock()  # expunge is sync in SQLAlchemy
     mock_result = MagicMock()
     mock_result.scalars.return_value.first.return_value = _make_user(email="c@example.com")
     mock_session.execute.return_value = mock_result
@@ -212,6 +218,7 @@ async def test_get_current_user_rejects_unverified_userinfo_email(verified):
     from fastapi.security import HTTPAuthorizationCredentials
 
     mock_session = AsyncMock()
+    mock_session.expunge = MagicMock()  # expunge is sync in SQLAlchemy
     creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="tok")
     info = {"sub": "cog-sub", "email": "victim@example.com"}
     if verified is not None:
@@ -263,6 +270,7 @@ async def test_get_current_user_identity_failure_fails_closed():
     from fastapi.security import HTTPAuthorizationCredentials
 
     mock_session = AsyncMock()
+    mock_session.expunge = MagicMock()  # expunge is sync in SQLAlchemy
     mock_result = MagicMock()
     mock_result.scalars.return_value.first.return_value = _make_user()
     mock_session.execute.return_value = mock_result
@@ -365,6 +373,7 @@ async def test_get_current_user_rejects_disabled_user():
     from sqlalchemy.exc import DBAPIError
 
     mock_session = AsyncMock()
+    mock_session.expunge = MagicMock()  # expunge is sync in SQLAlchemy
     # First call (SELECT by sub) returns existing user with DIFFERENT email
     # (so the code takes the upsert branch)
     mock_user = _make_user(email="old@example.com")
@@ -403,6 +412,7 @@ async def test_get_current_user_rejects_deleted_user():
     from sqlalchemy.exc import DBAPIError
 
     mock_session = AsyncMock()
+    mock_session.expunge = MagicMock()  # expunge is sync in SQLAlchemy
     # First call (SELECT by sub) returns existing user with DIFFERENT email
     mock_user = _make_user(email="old@example.com")
     mock_result_user = MagicMock()
