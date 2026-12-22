@@ -31,7 +31,16 @@ APP_ROLE = "cigarlog_app"
 
 
 def _password_literal() -> str:
-    pw = os.environ.get("CIGARLOG_APP_DB_PASSWORD", "CHANGE_ME")
+    pw = os.environ.get("CIGARLOG_APP_DB_PASSWORD")
+    if not pw:
+        # In production (non-dev), require the env var to be set.
+        # For local dev, APP_ENV=dev allows a default.
+        app_env = os.environ.get("APP_ENV", "prod")
+        if app_env != "dev":
+            raise RuntimeError(
+                "CIGARLOG_APP_DB_PASSWORD must be set (APP_ENV=dev allows default)"
+            )
+        pw = "CHANGE_ME"
     return "'" + pw.replace("'", "''") + "'"
 
 
@@ -63,12 +72,13 @@ def upgrade() -> None:
     op.execute(f"REVOKE ALL ON alembic_version FROM {APP_ROLE}")
 
     # Tables created by later migrations (run as this same role) get the same grants.
+    # Use FOR ROLE to ensure privileges apply to objects created by the migration role.
     op.execute(
-        f"ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+        f"ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public "
         f"GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {APP_ROLE}"
     )
     op.execute(
-        f"ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+        f"ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public "
         f"GRANT USAGE, SELECT ON SEQUENCES TO {APP_ROLE}"
     )
 
@@ -113,11 +123,11 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("DROP FUNCTION IF EXISTS app_login_upsert(text, text, text)")
     op.execute(
-        f"ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+        f"ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public "
         f"REVOKE USAGE, SELECT ON SEQUENCES FROM {APP_ROLE}"
     )
     op.execute(
-        f"ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+        f"ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public "
         f"REVOKE SELECT, INSERT, UPDATE, DELETE ON TABLES FROM {APP_ROLE}"
     )
     op.execute(f"REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM {APP_ROLE}")

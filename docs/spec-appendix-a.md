@@ -8,7 +8,7 @@ CREATE EXTENSION IF NOT EXISTS citext;
 CREATE EXTENSION IF NOT EXISTS unaccent;
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
-CREATE TYPE catalog_status AS ENUM ('draft','pending','approved','rejected');
+CREATE TYPE catalog_status AS ENUM ('draft','pending','approved','rejected','archived');
 CREATE TYPE review_status AS ENUM ('pending','approved','rejected');
 CREATE TYPE user_role AS ENUM ('member','curator','admin');
 CREATE TYPE component_role AS ENUM ('wrapper','binder','filler');

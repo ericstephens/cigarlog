@@ -66,4 +66,5 @@ def downgrade() -> None:
     op.execute("DROP POLICY IF EXISTS app_user_login_fn ON app_user")
     op.execute(f"REVOKE ALL ON app_user FROM {LOGIN_ROLE}")
     op.execute(f"REVOKE USAGE ON SCHEMA public FROM {LOGIN_ROLE}")
+    op.execute(f"REVOKE {LOGIN_ROLE} FROM CURRENT_USER")
     # Role itself is cluster-wide; intentionally not dropped (see 0008).

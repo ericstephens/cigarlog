@@ -39,6 +39,7 @@ def _run_alembic(direction: str, revision: str = "head") -> None:
 # Tests
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.integration
 def test_upgrade_head(db_engine):
     """Alembic can run all migrations to head without error."""
@@ -50,25 +51,42 @@ def test_upgrade_head(db_engine):
 
 
 @pytest.mark.integration
-def test_downgrade_base(db_engine):
-    """Alembic downgrade base removes all cigarlog tables."""
-    # Make sure we're at head first
+def test_downgrade_base():
+    """Alembic downgrade base removes all cigarlog tables.
+    
+    This test runs against the shared test database. It runs last and leaves
+    the database in a downgraded state, which is acceptable because the test
+    database is recreated for each test session.
+    """
+    # First ensure we're at head
     _run_alembic("upgrade", "head")
-
-    # Downgrade all the way
-    _run_alembic("downgrade", "base")
-
-    inspector = inspect(db_engine)
-    tables = inspector.get_table_names()
-    cigarlog_tables = [
-        t for t in tables
-        if t not in ("alembic_version",)
-        and not t.startswith("pg_")
-    ]
-    # After downgrade base, only alembic_version (or nothing) should remain
-    assert "app_user" not in cigarlog_tables, (
-        f"app_user should not exist after downgrade base, found tables: {tables}"
-    )
+    
+    # Create a fresh engine for this test to avoid connection issues
+    engine = sa.create_engine(TEST_DB_URL, pool_pre_ping=True)
+    
+    try:
+        inspector = inspect(engine)
+        tables = inspector.get_table_names()
+        assert "app_user" in tables, "app_user table should exist after upgrade head"
+        
+        # Downgrade all the way
+        _run_alembic("downgrade", "base")
+        
+        # Verify tables are gone
+        inspector = inspect(engine)
+        tables = inspector.get_table_names()
+        cigarlog_tables = [
+            t for t in tables
+            if t not in ("alembic_version",)
+            and not t.startswith("pg_")
+        ]
+        assert "app_user" not in cigarlog_tables, (
+            f"app_user should not exist after downgrade base, found tables: {tables}"
+        )
+    finally:
+        engine.dispose()
+        # Restore the database to head for subsequent tests
+        _run_alembic("upgrade", "head")
 
 
 @pytest.mark.integration

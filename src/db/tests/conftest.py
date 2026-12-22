@@ -15,10 +15,13 @@ from sqlalchemy import text
 # ---------------------------------------------------------------------------
 # Test database URL
 # ---------------------------------------------------------------------------
-TEST_DB_URL = os.environ.get(
-    "TEST_DB_URL",
-    "postgresql+psycopg2://postgres:cigarlog_pass_local@127.0.0.1:5433/cigarlog_test_db",
-)
+# Require TEST_DB_URL to be set explicitly — no fallback with literal credentials.
+# This prevents accidental use of dev credentials in CI or shared environments.
+TEST_DB_URL = os.environ.get("TEST_DB_URL")
+if not TEST_DB_URL:
+    raise RuntimeError(
+        "TEST_DB_URL must be set (e.g. postgresql+psycopg2://postgres:password@host:port/db)"
+    )
 
 # migrations/env.py lets DATABASE_URL override any configured URL. Pin it to
 # the test database so migration tests (which downgrade to base) can never
@@ -27,7 +30,9 @@ os.environ["DATABASE_URL"] = TEST_DB_URL
 
 # The API's least-privilege role (created by migration 0008). Same server,
 # same test database, different credentials.
-APP_ROLE_PASSWORD = os.environ.get("CIGARLOG_APP_DB_PASSWORD", "CHANGE_ME")
+APP_ROLE_PASSWORD = os.environ.get("CIGARLOG_APP_DB_PASSWORD")
+if not APP_ROLE_PASSWORD:
+    raise RuntimeError("CIGARLOG_APP_DB_PASSWORD must be set for integration tests")
 APP_DB_URL = sa.engine.make_url(TEST_DB_URL).set(
     username="cigarlog_app", password=APP_ROLE_PASSWORD
 )

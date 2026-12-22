@@ -14,6 +14,9 @@ class Lounge(Base):
     """A cigar lounge that members can log visits to."""
 
     __tablename__ = "lounge"
+    __table_args__ = (
+        sa.Index("ix_lounge_name", "name"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),

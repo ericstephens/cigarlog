@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Optional
 
 import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import CITEXT, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base
@@ -78,9 +78,8 @@ class AppUser(Base):
         nullable=False,
         unique=True,
     )
-    # citext in Postgres; we use Text at the Python/SA level.
     email: Mapped[str] = mapped_column(
-        sa.Text,
+        CITEXT,
         nullable=False,
         unique=True,
     )
@@ -98,9 +97,9 @@ class AppUser(Base):
         nullable=False,
         server_default=sa.false(),
     )
-    adult_attested_at: Mapped[datetime] = mapped_column(
+    adult_attested_at: Mapped[Optional[datetime]] = mapped_column(
         sa.TIMESTAMP(timezone=True),
-        nullable=False,
+        nullable=True,
     )
     unit_system: Mapped[UnitSystem] = mapped_column(
         unit_system_enum,
