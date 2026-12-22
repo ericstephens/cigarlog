@@ -33,8 +33,14 @@ function FactoryForm({
   const queryClient = useQueryClient()
 
   const save = useMutation({
-    mutationFn: (data: FormData) =>
-      initial ? updateFactory(token, initial.id, data) : createFactory(token, data),
+    mutationFn: (data: FormData) => {
+      const cleaned = Object.fromEntries(
+        Object.entries(data).map(([k, v]) =>
+          [k, v === '' ? undefined : v]
+        )
+      )
+      return initial ? updateFactory(token, initial.id, cleaned) : createFactory(token, cleaned)
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['factories'] })
       onDone()

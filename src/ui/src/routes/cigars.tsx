@@ -62,8 +62,14 @@ function CigarForm({
   })
 
   const save = useMutation({
-    mutationFn: (data: FormData) =>
-      initial ? updateCigar(token, initial.id, data) : createCigar(token, data),
+    mutationFn: (data: FormData) => {
+      const cleaned = Object.fromEntries(
+        Object.entries(data).map(([k, v]) =>
+          [k, v === '' ? undefined : v]
+        )
+      )
+      return initial ? updateCigar(token, initial.id, cleaned) : createCigar(token, cleaned)
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['cigars'] })
       onDone()

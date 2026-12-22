@@ -38,8 +38,14 @@ function LoungeForm({
   const queryClient = useQueryClient()
 
   const save = useMutation({
-    mutationFn: (data: FormData) =>
-      initial ? updateLounge(token, initial.id, data) : createLounge(token, data),
+    mutationFn: (data: FormData) => {
+      const cleaned = Object.fromEntries(
+        Object.entries(data).map(([k, v]) =>
+          [k, v === '' ? undefined : v]
+        )
+      )
+      return initial ? updateLounge(token, initial.id, cleaned) : createLounge(token, cleaned)
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['lounges'] })
       onDone()

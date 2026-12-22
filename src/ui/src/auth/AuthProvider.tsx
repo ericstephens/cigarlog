@@ -10,6 +10,7 @@ interface AuthContextValue {
   isAuthenticated: boolean
   login: () => Promise<void>
   logout: () => Promise<void>
+  handleApiError: (error: unknown) => void
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -17,6 +18,24 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+
+  const handleApiError = (error: unknown) => {
+    // If we get a 401 from the API, clear the user and trigger re-auth
+    if (error instanceof Response && error.status === 401) {
+      setUser(null)
+      userManager.clearStaleState()
+      userManager.signinRedirect()
+    }
+  }
+
+  const logout = async () => {
+    await userManager.signoutRedirect({
+      // End the IdP session as well (not just the local session)
+      id_token_hint: user?.id_token,
+      post_logout_redirect_uri: oidcConfig.post_logout_redirect_uri,
+    })
+    setUser(null)
+  }
 
   useEffect(() => {
     // getUser() reads from sessionStorage — no network call, no redirect
@@ -43,7 +62,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isLoading,
         isAuthenticated: !!user && !user.expired,
         login: () => userManager.signinRedirect(),
-        logout: () => userManager.signoutRedirect(),
+        logout,
+        handleApiError,
       }}
     >
       {children}

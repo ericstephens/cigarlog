@@ -33,8 +33,15 @@ function BrandForm({
   const queryClient = useQueryClient()
 
   const save = useMutation({
-    mutationFn: (data: FormData) =>
-      initial ? updateBrand(token, initial.id, data) : createBrand(token, data),
+    mutationFn: (data: FormData) => {
+      // Transform empty strings to undefined for optional fields
+      const cleaned = Object.fromEntries(
+        Object.entries(data).map(([k, v]) =>
+          [k, v === '' ? undefined : v]
+        )
+      )
+      return initial ? updateBrand(token, initial.id, cleaned) : createBrand(token, cleaned)
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['brands'] })
       onDone()
