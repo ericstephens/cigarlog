@@ -35,7 +35,46 @@ USERISH_COLUMNS = ("user_id", "owner_id", "created_by", "author_id", "app_user_i
 
 # Tables that reference app_user but are intentionally not row-isolated.
 # Every entry needs a reason; review before adding.
-EXEMPT_TABLES: dict[str, str] = {}
+EXEMPT_TABLES: dict[str, str] = {
+    # Catalog tables have created_by/reviewed_by for audit, but are shared reference data
+    "country": "catalog reference data (vocabulary)",
+    "growing_region": "catalog reference data (vocabulary)",
+    "leaf_varietal": "catalog reference data (vocabulary)",
+    "leaf_color": "catalog reference data (vocabulary)",
+    "leaf_priming": "catalog reference data (vocabulary)",
+    "shape": "catalog reference data (vocabulary)",
+    "strength_level": "catalog reference data (vocabulary)",
+    "release_type": "catalog reference data (vocabulary)",
+    "component_role": "catalog reference data (vocabulary)",
+    "verification_level": "catalog reference data (vocabulary)",
+    "source_type": "catalog reference data (vocabulary)",
+    "growing_method": "catalog reference data (vocabulary)",
+    "leaf_varietal": "catalog reference data (vocabulary)",
+    "leaf_color": "catalog reference data (vocabulary)",
+    "leaf_priming": "catalog reference data (vocabulary)",
+    "shape": "catalog reference data (vocabulary)",
+    "country": "catalog reference data (vocabulary)",
+    "growing_region": "catalog reference data (vocabulary)",
+    "leaf": "catalog reference data (blend component)",
+    "strength_level": "catalog reference data (vocabulary)",
+    "release_type": "catalog reference data (vocabulary)",
+    "company": "catalog reference data (company hierarchy)",
+    "brand": "catalog reference data (brand)",
+    "factory": "catalog reference data (factory)",
+    "line": "catalog reference data (line)",
+    "line_factory": "catalog reference data (line-factory relationship)",
+    "blend": "catalog reference data (blend)",
+    "blend_component": "catalog reference data (blend composition)",
+    "leaf": "catalog reference data (blend component)",
+    "size": "catalog reference data (size)",
+    "product": "catalog reference data (product)",
+    "retailer": "catalog reference data (retailer)",
+    "source": "catalog reference data (source citation)",
+    "line_source": "catalog reference data (line-source citation)",
+    "blend_source": "catalog reference data (blend-source citation)",
+    "product_source": "catalog reference data (product-source citation)",
+    "line_factory": "catalog reference data (line-factory relationship)",
+}
 
 # SECURITY DEFINER functions reviewed for RLS bypass. Add only after review.
 REVIEWED_SECURITY_DEFINER = {

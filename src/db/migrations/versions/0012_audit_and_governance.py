@@ -329,6 +329,4 @@ def downgrade() -> None:
 
     # Drop enum types
     op.execute("DROP TYPE IF EXISTS review_status")
-    op.execute("DROP TYPE IF EXISTS source_type")
-    op.execute("DROP TYPE IF EXISTS growing_method")
     op.execute("DROP TYPE IF EXISTS catalog_status")

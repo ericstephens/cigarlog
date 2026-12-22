@@ -39,17 +39,21 @@ APP_DB_URL = sa.engine.make_url(TEST_DB_URL).set(
 
 
 def _ensure_test_database() -> None:
-    """Create the test database if it doesn't exist (connects to 'postgres')."""
+    """Drop and recreate the test database to ensure a clean state."""
     url = sa.engine.make_url(TEST_DB_URL)
     admin = sa.create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
     try:
         with admin.connect() as conn:
-            exists = conn.execute(
-                text("SELECT 1 FROM pg_database WHERE datname = :d"),
-                {"d": url.database},
-            ).scalar()
-            if not exists:
-                conn.execute(text(f'CREATE DATABASE "{url.database}"'))
+            # Terminate existing connections to the test database
+            conn.execute(text(f"""
+                SELECT pg_terminate_backend(pid)
+                FROM pg_stat_activity
+                WHERE datname = '{url.database}' AND pid <> pg_backend_pid()
+            """))
+            # Drop the database if it exists
+            conn.execute(text(f'DROP DATABASE IF EXISTS "{url.database}"'))
+            # Create fresh database
+            conn.execute(text(f'CREATE DATABASE "{url.database}"'))
     finally:
         admin.dispose()
 
