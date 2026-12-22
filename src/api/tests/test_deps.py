@@ -273,3 +273,70 @@ def test_session_factory_uses_rls_session():
     from app.db.session import AsyncSessionLocal, RLSSession
 
     assert AsyncSessionLocal().sync_session_class is RLSSession
+
+
+# ---------------------------------------------------------------------------
+# Tests for login function behavior (disabled/deleted users)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_get_current_user_rejects_disabled_user():
+    """User with disabled_at set should be rejected at login (403)."""
+    from app.deps import get_current_user
+    from fastapi import HTTPException
+    from fastapi.security import HTTPAuthorizationCredentials
+    from sqlalchemy.exc import DBAPIError
+
+    mock_session = AsyncMock()
+    # Simulate the login function raising an exception for disabled user
+    orig = MagicMock()
+    orig.pgcode = "42501"  # insufficient_privilege
+    mock_session.execute.side_effect = DBAPIError(
+        "Account disabled", {}, orig, code="42501"
+    )
+
+    creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="tok")
+
+    with (
+        patch("app.deps.verify_token", return_value={
+            "sub": "test-sub", "email": "test@example.com", "name": "Test"
+        }),
+        patch("app.deps.set_transaction_identity", new=AsyncMock()),
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await get_current_user(creds, mock_session)
+
+    assert exc.value.status_code == 403
+    mock_session.rollback.assert_awaited()
+
+
+@pytest.mark.asyncio
+async def test_get_current_user_rejects_deleted_user():
+    """User with deleted_at set should be rejected at login (403)."""
+    from app.deps import get_current_user
+    from fastapi import HTTPException
+    from fastapi.security import HTTPAuthorizationCredentials
+    from sqlalchemy.exc import DBAPIError
+
+    mock_session = AsyncMock()
+    # Simulate the login function raising an exception for deleted user
+    orig = MagicMock()
+    orig.pgcode = "42501"  # insufficient_privilege
+    mock_session.execute.side_effect = DBAPIError(
+        "Account deleted", {}, orig, code="42501"
+    )
+
+    creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="tok")
+
+    with (
+        patch("app.deps.verify_token", return_value={
+            "sub": "test-sub", "email": "test@example.com", "name": "Test"
+        }),
+        patch("app.deps.set_transaction_identity", new=AsyncMock()),
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await get_current_user(creds, mock_session)
+
+    assert exc.value.status_code == 403
+    mock_session.rollback.assert_awaited()

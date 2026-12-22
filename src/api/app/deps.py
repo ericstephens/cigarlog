@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.jwt import fetch_userinfo, verify_token
@@ -77,6 +77,12 @@ async def get_current_user(
             status_code=409,
             detail="Email is already linked to another account",
         ) from exc
+    except DBAPIError as exc:
+        await db.rollback()
+        # Check if it's the specific error from app_login_upsert for disabled/deleted
+        if exc.orig and hasattr(exc.orig, 'pgcode') and exc.orig.pgcode == '42501':
+            raise HTTPException(status_code=403, detail="Account disabled or deleted") from exc
+        raise HTTPException(status_code=500, detail="Database error during login") from exc
 
     if user is None:
         raise HTTPException(status_code=500, detail="Failed to upsert user")

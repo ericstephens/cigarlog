@@ -9,13 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import AppUser, Lounge
 from app.deps import get_current_user, get_db
 from app.schemas.lounge import LoungeCreate, LoungeResponse, LoungeUpdate
+from app.auth.rbac import require_curator_or_admin
 
 router = APIRouter(prefix="/v1/lounges", tags=["lounges"])
-
-
-def _require_admin(user: AppUser) -> None:
-    if user.role != "admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
 
 
 @router.get("", response_model=list[LoungeResponse])
@@ -35,7 +31,7 @@ async def create_lounge(
     current_user: Annotated[AppUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> LoungeResponse:
-    _require_admin(current_user)
+    require_curator_or_admin(current_user)
     lounge = Lounge(**body.model_dump())
     db.add(lounge)
     await db.commit()
@@ -50,7 +46,7 @@ async def update_lounge(
     current_user: Annotated[AppUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> LoungeResponse:
-    _require_admin(current_user)
+    require_curator_or_admin(current_user)
     result = await db.execute(
         select(Lounge).where(Lounge.id == lounge_id, Lounge.deleted_at.is_(None))
     )
@@ -73,7 +69,7 @@ async def delete_lounge(
     current_user: Annotated[AppUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> None:
-    _require_admin(current_user)
+    require_curator_or_admin(current_user)
     result = await db.execute(
         select(Lounge).where(Lounge.id == lounge_id, Lounge.deleted_at.is_(None))
     )

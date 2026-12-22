@@ -9,13 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import AppUser, Factory
 from app.deps import get_current_user, get_db
 from app.schemas.factory import FactoryCreate, FactoryResponse, FactoryUpdate
+from app.auth.rbac import require_curator_or_admin
 
 router = APIRouter(prefix="/v1/factories", tags=["factories"])
-
-
-def _require_admin(user: AppUser) -> None:
-    if user.role != "admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
 
 
 @router.get("", response_model=list[FactoryResponse])
@@ -35,7 +31,7 @@ async def create_factory(
     current_user: Annotated[AppUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> FactoryResponse:
-    _require_admin(current_user)
+    require_curator_or_admin(current_user)
     factory = Factory(**body.model_dump())
     db.add(factory)
     await db.commit()
@@ -50,7 +46,7 @@ async def update_factory(
     current_user: Annotated[AppUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> FactoryResponse:
-    _require_admin(current_user)
+    require_curator_or_admin(current_user)
     result = await db.execute(
         select(Factory).where(Factory.id == factory_id, Factory.deleted_at.is_(None))
     )
@@ -73,7 +69,7 @@ async def delete_factory(
     current_user: Annotated[AppUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> None:
-    _require_admin(current_user)
+    require_curator_or_admin(current_user)
     result = await db.execute(
         select(Factory).where(Factory.id == factory_id, Factory.deleted_at.is_(None))
     )

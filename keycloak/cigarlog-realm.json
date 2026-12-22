@@ -4,13 +4,13 @@
   "displayName": "Cigar Log",
   "registrationAllowed": true,
   "registrationEmailAsUsername": true,
-  "verifyEmail": false,
+  "verifyEmail": true,
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
   "resetPasswordAllowed": true,
   "editUsernameAllowed": false,
   "bruteForceProtected": true,
-  "sslRequired": "none",
+  "sslRequired": "external",
   "accessTokenLifespan": 3600,
   "refreshTokenMaxReuse": 0,
   "ssoSessionIdleTimeout": 1800,
@@ -71,7 +71,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "changeme-dev",
+          "value": "saFPedx0zT6mAxyLqUrHMibu",
           "temporary": false
         }
       ]

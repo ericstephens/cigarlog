@@ -9,13 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import AppUser, Brand
 from app.deps import get_current_user, get_db
 from app.schemas.brand import BrandCreate, BrandResponse, BrandUpdate
+from app.auth.rbac import require_admin, require_curator_or_admin
 
 router = APIRouter(prefix="/v1/brands", tags=["brands"])
-
-
-def _require_admin(user: AppUser) -> None:
-    if user.role != "admin":
-        raise HTTPException(status_code=403, detail="Admin access required")
 
 
 @router.get("", response_model=list[BrandResponse])
@@ -35,7 +31,7 @@ async def create_brand(
     current_user: Annotated[AppUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> BrandResponse:
-    _require_admin(current_user)
+    require_curator_or_admin(current_user)
     brand = Brand(**body.model_dump())
     db.add(brand)
     await db.commit()
@@ -50,7 +46,7 @@ async def update_brand(
     current_user: Annotated[AppUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> BrandResponse:
-    _require_admin(current_user)
+    require_curator_or_admin(current_user)
     result = await db.execute(
         select(Brand).where(Brand.id == brand_id, Brand.deleted_at.is_(None))
     )
@@ -73,7 +69,7 @@ async def delete_brand(
     current_user: Annotated[AppUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> None:
-    _require_admin(current_user)
+    require_curator_or_admin(current_user)
     result = await db.execute(
         select(Brand).where(Brand.id == brand_id, Brand.deleted_at.is_(None))
     )
