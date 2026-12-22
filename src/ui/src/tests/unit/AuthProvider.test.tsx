@@ -11,6 +11,7 @@ const mockManager = vi.hoisted(() => ({
     addUserLoaded: vi.fn(),
     addUserUnloaded: vi.fn(),
     removeUserLoaded: vi.fn(),
+    removeUserUnloaded: vi.fn(),
   },
 }))
 

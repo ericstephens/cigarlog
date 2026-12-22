@@ -86,9 +86,11 @@ async def test_list_cigars_returns_200(app, auth_headers):
 
     assert response.status_code == 200
     data = response.json()
-    assert len(data) == 1
-    assert data[0]["name"] == "Opus X"
-    assert data[0]["brand_id"] == str(_BRAND_ID)
+    assert "items" in data
+    assert len(data["items"]) == 1
+    assert data["items"][0]["name"] == "Opus X"
+    assert data["items"][0]["brand_id"] == str(_BRAND_ID)
+    assert data["next_cursor"] is None
 
 
 @pytest.mark.asyncio
@@ -103,7 +105,8 @@ async def test_list_cigars_empty(app, auth_headers):
 
     app.dependency_overrides.pop(get_db, None)
     assert response.status_code == 200
-    assert response.json() == []
+    data = response.json()
+    assert data == {"items": [], "next_cursor": None}
 
 
 @pytest.mark.asyncio

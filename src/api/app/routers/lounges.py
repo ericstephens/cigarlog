@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,19 +10,34 @@ from app.db.models import AppUser, Lounge
 from app.deps import get_current_user, get_db
 from app.schemas.lounge import LoungeCreate, LoungeResponse, LoungeUpdate
 from app.auth.rbac import require_curator_or_admin
+from app.utils.pagination import (
+    PaginatedResponse,
+    apply_cursor_pagination,
+    get_next_cursor,
+)
 
 router = APIRouter(prefix="/v1/lounges", tags=["lounges"])
 
+DEFAULT_LIMIT = 50
+MAX_LIMIT = 100
 
-@router.get("", response_model=list[LoungeResponse])
+
+@router.get("", response_model=PaginatedResponse[LoungeResponse])
 async def list_lounges(
     current_user: Annotated[AppUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
-) -> list[LoungeResponse]:
-    result = await db.execute(
-        select(Lounge).where(Lounge.deleted_at.is_(None)).order_by(Lounge.name)
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
+    cursor: Annotated[str | None, Query()] = None,
+) -> PaginatedResponse[LoungeResponse]:
+    stmt = select(Lounge).where(Lounge.deleted_at.is_(None)).order_by(Lounge.name)
+    stmt = apply_cursor_pagination(stmt, cursor, limit, (Lounge.name, Lounge.id))
+    result = await db.execute(stmt)
+    items = result.scalars().all()
+    next_cursor = get_next_cursor(items, limit, (Lounge.name, Lounge.id))
+    return PaginatedResponse(
+        items=[LoungeResponse.model_validate(r) for r in items[:limit]],
+        next_cursor=next_cursor,
     )
-    return [LoungeResponse.model_validate(r) for r in result.scalars().all()]
 
 
 @router.post("", response_model=LoungeResponse, status_code=status.HTTP_201_CREATED)

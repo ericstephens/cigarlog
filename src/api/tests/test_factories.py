@@ -78,8 +78,10 @@ async def test_list_factories_returns_200(app, auth_headers):
 
     assert response.status_code == 200
     data = response.json()
-    assert len(data) == 1
-    assert data[0]["name"] == "General Cigar"
+    assert "items" in data
+    assert len(data["items"]) == 1
+    assert data["items"][0]["name"] == "General Cigar"
+    assert data["next_cursor"] is None
 
 
 @pytest.mark.asyncio
@@ -94,7 +96,8 @@ async def test_list_factories_empty(app, auth_headers):
 
     app.dependency_overrides.pop(get_db, None)
     assert response.status_code == 200
-    assert response.json() == []
+    data = response.json()
+    assert data == {"items": [], "next_cursor": None}
 
 
 @pytest.mark.asyncio

@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,19 +10,34 @@ from app.db.models import AppUser, Cigar
 from app.deps import get_current_user, get_db
 from app.schemas.cigar import CigarCreate, CigarResponse, CigarUpdate
 from app.auth.rbac import require_curator_or_admin
+from app.utils.pagination import (
+    PaginatedResponse,
+    apply_cursor_pagination,
+    get_next_cursor,
+)
 
 router = APIRouter(prefix="/v1/cigars", tags=["cigars"])
 
+DEFAULT_LIMIT = 50
+MAX_LIMIT = 100
 
-@router.get("", response_model=list[CigarResponse])
+
+@router.get("", response_model=PaginatedResponse[CigarResponse])
 async def list_cigars(
     current_user: Annotated[AppUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
-) -> list[CigarResponse]:
-    result = await db.execute(
-        select(Cigar).where(Cigar.deleted_at.is_(None)).order_by(Cigar.name)
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
+    cursor: Annotated[str | None, Query()] = None,
+) -> PaginatedResponse[CigarResponse]:
+    stmt = select(Cigar).where(Cigar.deleted_at.is_(None)).order_by(Cigar.name)
+    stmt = apply_cursor_pagination(stmt, cursor, limit, (Cigar.name, Cigar.id))
+    result = await db.execute(stmt)
+    items = result.scalars().all()
+    next_cursor = get_next_cursor(items, limit, (Cigar.name, Cigar.id))
+    return PaginatedResponse(
+        items=[CigarResponse.model_validate(r) for r in items[:limit]],
+        next_cursor=next_cursor,
     )
-    return [CigarResponse.model_validate(r) for r in result.scalars().all()]
 
 
 @router.post("", response_model=CigarResponse, status_code=status.HTTP_201_CREATED)

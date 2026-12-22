@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,19 +10,34 @@ from app.db.models import AppUser, Factory
 from app.deps import get_current_user, get_db
 from app.schemas.factory import FactoryCreate, FactoryResponse, FactoryUpdate
 from app.auth.rbac import require_curator_or_admin
+from app.utils.pagination import (
+    PaginatedResponse,
+    apply_cursor_pagination,
+    get_next_cursor,
+)
 
 router = APIRouter(prefix="/v1/factories", tags=["factories"])
 
+DEFAULT_LIMIT = 50
+MAX_LIMIT = 100
 
-@router.get("", response_model=list[FactoryResponse])
+
+@router.get("", response_model=PaginatedResponse[FactoryResponse])
 async def list_factories(
     current_user: Annotated[AppUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
-) -> list[FactoryResponse]:
-    result = await db.execute(
-        select(Factory).where(Factory.deleted_at.is_(None)).order_by(Factory.name)
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
+    cursor: Annotated[str | None, Query()] = None,
+) -> PaginatedResponse[FactoryResponse]:
+    stmt = select(Factory).where(Factory.deleted_at.is_(None)).order_by(Factory.name)
+    stmt = apply_cursor_pagination(stmt, cursor, limit, (Factory.name, Factory.id))
+    result = await db.execute(stmt)
+    items = result.scalars().all()
+    next_cursor = get_next_cursor(items, limit, (Factory.name, Factory.id))
+    return PaginatedResponse(
+        items=[FactoryResponse.model_validate(r) for r in items[:limit]],
+        next_cursor=next_cursor,
     )
-    return [FactoryResponse.model_validate(r) for r in result.scalars().all()]
 
 
 @router.post("", response_model=FactoryResponse, status_code=status.HTTP_201_CREATED)

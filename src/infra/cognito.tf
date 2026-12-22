@@ -32,10 +32,10 @@ resource "aws_cognito_user_pool" "main" {
 
   # Standard attributes
   schema {
-    name                     = "email"
-    attribute_data_type      = "String"
-    required                 = true
-    mutable                  = true
+    name                = "email"
+    attribute_data_type = "String"
+    required            = true
+    mutable             = true
     string_attribute_constraints {
       min_length = 3
       max_length = 254
@@ -43,10 +43,10 @@ resource "aws_cognito_user_pool" "main" {
   }
 
   schema {
-    name                     = "name"
-    attribute_data_type      = "String"
-    required                 = false
-    mutable                  = true
+    name                = "name"
+    attribute_data_type = "String"
+    required            = false
+    mutable             = true
     string_attribute_constraints {
       min_length = 1
       max_length = 100
@@ -97,9 +97,9 @@ resource "aws_cognito_user_pool_client" "spa" {
   supported_identity_providers = ["COGNITO"]
 
   # Token lifetimes
-  access_token_validity  = 60   # minutes
-  id_token_validity      = 60   # minutes
-  refresh_token_validity = 30   # days
+  access_token_validity  = 60 # minutes
+  id_token_validity      = 60 # minutes
+  refresh_token_validity = 30 # days
 
   token_validity_units {
     access_token  = "minutes"

@@ -1,15 +1,16 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl
+import zoneinfo
 
 
 class BrandResponse(BaseModel):
     id: UUID
     name: str
     country: str | None
-    website: str | None
-    notes: str | None
+    website: HttpUrl | None = None
+    notes: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -17,14 +18,14 @@ class BrandResponse(BaseModel):
 
 
 class BrandCreate(BaseModel):
-    name: str
-    country: str | None = None
-    website: str | None = None
-    notes: str | None = None
+    name: str = Field(..., min_length=1, max_length=200)
+    country: str | None = Field(default=None, max_length=100)
+    website: HttpUrl | None = None
+    notes: str | None = Field(default=None, max_length=1000)
 
 
 class BrandUpdate(BaseModel):
-    name: str | None = None
-    country: str | None = None
-    website: str | None = None
-    notes: str | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    country: str | None = Field(default=None, max_length=100)
+    website: HttpUrl | None = None
+    notes: str | None = Field(default=None, max_length=1000)

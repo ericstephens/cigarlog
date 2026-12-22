@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,19 +10,34 @@ from app.db.models import AppUser, Vitola
 from app.deps import get_current_user, get_db
 from app.schemas.vitola import VitolaCreate, VitolaResponse, VitolaUpdate
 from app.auth.rbac import require_curator_or_admin
+from app.utils.pagination import (
+    PaginatedResponse,
+    apply_cursor_pagination,
+    get_next_cursor,
+)
 
 router = APIRouter(prefix="/v1/vitolas", tags=["vitolas"])
 
+DEFAULT_LIMIT = 50
+MAX_LIMIT = 100
 
-@router.get("", response_model=list[VitolaResponse])
+
+@router.get("", response_model=PaginatedResponse[VitolaResponse])
 async def list_vitolas(
     current_user: Annotated[AppUser, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
-) -> list[VitolaResponse]:
-    result = await db.execute(
-        select(Vitola).order_by(Vitola.name)
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
+    cursor: Annotated[str | None, Query()] = None,
+) -> PaginatedResponse[VitolaResponse]:
+    stmt = select(Vitola).order_by(Vitola.name)
+    stmt = apply_cursor_pagination(stmt, cursor, limit, (Vitola.name, Vitola.id))
+    result = await db.execute(stmt)
+    items = result.scalars().all()
+    next_cursor = get_next_cursor(items, limit, (Vitola.name, Vitola.id))
+    return PaginatedResponse(
+        items=[VitolaResponse.model_validate(r) for r in items[:limit]],
+        next_cursor=next_cursor,
     )
-    return [VitolaResponse.model_validate(r) for r in result.scalars().all()]
 
 
 @router.post("", response_model=VitolaResponse, status_code=status.HTTP_201_CREATED)

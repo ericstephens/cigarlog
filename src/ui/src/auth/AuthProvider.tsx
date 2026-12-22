@@ -47,11 +47,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null)
       setIsLoading(false)
     })
-    const cb = (u: User) => setUser(u)
-    userManager.events.addUserLoaded(cb)
-    userManager.events.addUserUnloaded(() => setUser(null))
+    const loadedCb = (u: User) => setUser(u)
+    const unloadedCb = () => setUser(null)
+    userManager.events.addUserLoaded(loadedCb)
+    userManager.events.addUserUnloaded(unloadedCb)
     return () => {
-      userManager.events.removeUserLoaded(cb)
+      userManager.events.removeUserLoaded(loadedCb)
+      userManager.events.removeUserUnloaded(unloadedCb)
     }
   }, [])
 

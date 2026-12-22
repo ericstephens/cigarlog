@@ -21,7 +21,7 @@ const schema = z.object({
   state: z.string().optional(),
   postal_code: z.string().optional(),
   country: z.string().optional(),
-  website: z.string().optional(),
+  website: z.string().url({ protocol: /^https?/ }).optional().or(z.literal('')),
   notes: z.string().optional(),
 })
 type FormData = z.infer<typeof schema>
