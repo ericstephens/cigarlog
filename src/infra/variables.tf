@@ -43,6 +43,16 @@ variable "app_db_password" {
   }
 }
 
+variable "owner_db_password" {
+  description = "Password for the schema-owner DB role (cigarlog_owner); used by migrations"
+  type        = string
+  sensitive   = true
+  validation {
+    condition     = length(var.owner_db_password) >= 16 && !contains(["CHANGE_ME", "changeme", "password"], var.owner_db_password)
+    error_message = "owner_db_password must be at least 16 characters and not a placeholder. Set TF_VAR_owner_db_password."
+  }
+}
+
 variable "secret_recovery_window_days" {
   description = "Secrets Manager recovery window; 0 deletes immediately (emulator/dev)"
   type        = number

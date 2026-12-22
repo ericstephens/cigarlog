@@ -40,6 +40,7 @@ EXEMPT_TABLES: dict[str, str] = {}
 # SECURITY DEFINER functions reviewed for RLS bypass. Add only after review.
 REVIEWED_SECURITY_DEFINER = {
     "app_login_upsert",  # 0008/0009: login upsert, owned by NOLOGIN cigarlog_login
+    "audit_trigger_fn",  # 0012: audit logging trigger, owned by cigarlog_owner (schema owner)
 }
 
 _PER_USER_TABLES = text(

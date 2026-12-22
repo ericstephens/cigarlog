@@ -59,6 +59,7 @@ resource "aws_iam_role_policy" "ecs_exec_secrets" {
           aws_secretsmanager_secret.app_database_url.arn,
           aws_secretsmanager_secret.migrate_database_url.arn,
           aws_secretsmanager_secret.app_db_password.arn,
+          aws_secretsmanager_secret.owner_db_password.arn,
         ]
       }
     ]
