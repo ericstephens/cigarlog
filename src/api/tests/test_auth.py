@@ -1,6 +1,6 @@
 """Tests for auth/jwt.py verify_token function."""
 import time
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import HTTPException
@@ -67,7 +67,8 @@ def jwks(rsa_keypair):
     return _make_jwks(public_key)
 
 
-def test_verify_token_valid(rsa_keypair, jwks):
+@pytest.mark.asyncio
+async def test_verify_token_valid(rsa_keypair, jwks):
     """verify_token with a valid JWT returns claims dict."""
     _, private_pem, _ = rsa_keypair
 
@@ -83,7 +84,7 @@ def test_verify_token_valid(rsa_keypair, jwks):
 
     # Patch _get_jwks and settings
     with (
-        patch("app.auth.jwt._get_jwks", return_value={"keys": jwks["keys"], "fetched_at": time.monotonic()}),
+        patch("app.auth.jwt._get_jwks", new=AsyncMock(return_value={"keys": jwks["keys"], "fetched_at": time.monotonic()})),
         patch("app.auth.jwt.settings") as mock_settings,
     ):
         mock_settings.OIDC_ISSUER = "http://localhost:8080/local"
@@ -91,13 +92,14 @@ def test_verify_token_valid(rsa_keypair, jwks):
 
         from app.auth.jwt import verify_token
 
-        result = verify_token(token)
+        result = await verify_token(token)
 
     assert result["sub"] == "test-idp-001"
     assert result["email"] == "test@example.com"
 
 
-def test_verify_token_expired(rsa_keypair, jwks):
+@pytest.mark.asyncio
+async def test_verify_token_expired(rsa_keypair, jwks):
     """verify_token with an expired JWT raises HTTPException 401."""
     _, private_pem, _ = rsa_keypair
 
@@ -112,7 +114,7 @@ def test_verify_token_expired(rsa_keypair, jwks):
     token = _sign_jwt(private_pem, claims_in)
 
     with (
-        patch("app.auth.jwt._get_jwks", return_value={"keys": jwks["keys"], "fetched_at": time.monotonic()}),
+        patch("app.auth.jwt._get_jwks", new=AsyncMock(return_value={"keys": jwks["keys"], "fetched_at": time.monotonic()})),
         patch("app.auth.jwt.settings") as mock_settings,
     ):
         mock_settings.OIDC_ISSUER = "http://localhost:8080/local"
@@ -121,12 +123,13 @@ def test_verify_token_expired(rsa_keypair, jwks):
         from app.auth.jwt import verify_token
 
         with pytest.raises(HTTPException) as exc_info:
-            verify_token(token)
+            await verify_token(token)
 
     assert exc_info.value.status_code == 401
 
 
-def test_verify_token_wrong_audience(rsa_keypair, jwks):
+@pytest.mark.asyncio
+async def test_verify_token_wrong_audience(rsa_keypair, jwks):
     """verify_token with wrong audience raises HTTPException 401."""
     _, private_pem, _ = rsa_keypair
 
@@ -141,7 +144,7 @@ def test_verify_token_wrong_audience(rsa_keypair, jwks):
     token = _sign_jwt(private_pem, claims_in)
 
     with (
-        patch("app.auth.jwt._get_jwks", return_value={"keys": jwks["keys"], "fetched_at": time.monotonic()}),
+        patch("app.auth.jwt._get_jwks", new=AsyncMock(return_value={"keys": jwks["keys"], "fetched_at": time.monotonic()})),
         patch("app.auth.jwt.settings") as mock_settings,
     ):
         mock_settings.OIDC_ISSUER = "http://localhost:8080/local"
@@ -150,7 +153,7 @@ def test_verify_token_wrong_audience(rsa_keypair, jwks):
         from app.auth.jwt import verify_token
 
         with pytest.raises(HTTPException) as exc_info:
-            verify_token(token)
+            await verify_token(token)
 
     assert exc_info.value.status_code == 401
 
@@ -162,7 +165,7 @@ def test_verify_token_wrong_audience(rsa_keypair, jwks):
 ISS = "http://localhost:8080/local"
 
 
-def _verify(rsa_keypair, jwks, extra: dict, audience: str = "cigarlog"):
+async def _verify(rsa_keypair, jwks, extra: dict, audience: str = "cigarlog"):
     """Sign {iss, sub, exp, iat} + extra and run verify_token."""
     _, private_pem, _ = rsa_keypair
     claims = {
@@ -174,53 +177,90 @@ def _verify(rsa_keypair, jwks, extra: dict, audience: str = "cigarlog"):
     }
     token = _sign_jwt(private_pem, claims)
     with (
-        patch("app.auth.jwt._get_jwks", return_value={"keys": jwks["keys"], "fetched_at": time.monotonic()}),
+        patch("app.auth.jwt._get_jwks", new=AsyncMock(return_value={"keys": jwks["keys"], "fetched_at": time.monotonic()})),
         patch("app.auth.jwt.settings") as mock_settings,
     ):
         mock_settings.OIDC_ISSUER = ISS
         mock_settings.JWT_AUDIENCE = audience
         from app.auth.jwt import verify_token
 
-        return verify_token(token)
+        return await verify_token(token)
 
 
-def _rejected(rsa_keypair, jwks, extra: dict) -> bool:
+async def _rejected(rsa_keypair, jwks, extra: dict) -> bool:
     try:
-        _verify(rsa_keypair, jwks, extra)
+        await _verify(rsa_keypair, jwks, extra)
     except HTTPException as exc:
         assert exc.status_code == 401
         return True
     return False
 
 
-def test_token_without_aud_is_rejected(rsa_keypair, jwks):
+@pytest.mark.asyncio
+async def test_token_without_aud_is_rejected(rsa_keypair, jwks):
     """python-jose skips the audience check when the token has no aud claim;
     verify_token must not."""
-    assert _rejected(rsa_keypair, jwks, {"email": "x@example.com"})
+    assert await _rejected(rsa_keypair, jwks, {"email": "x@example.com"})
 
 
-def test_aud_list_containing_audience_is_accepted(rsa_keypair, jwks):
-    claims = _verify(rsa_keypair, jwks, {"aud": ["account", "cigarlog"]})
+@pytest.mark.asyncio
+async def test_aud_list_containing_audience_is_accepted(rsa_keypair, jwks):
+    claims = await _verify(rsa_keypair, jwks, {"aud": ["account", "cigarlog"]})
     assert claims["sub"] == "test-idp-001"
 
 
-def test_cognito_access_token_for_our_client_is_accepted(rsa_keypair, jwks):
-    claims = _verify(rsa_keypair, jwks, {"token_use": "access", "client_id": "cigarlog"})
+@pytest.mark.asyncio
+async def test_cognito_access_token_for_our_client_is_accepted(rsa_keypair, jwks):
+    claims = await _verify(rsa_keypair, jwks, {"token_use": "access", "client_id": "cigarlog"})
     assert claims["client_id"] == "cigarlog"
 
 
-def test_cognito_access_token_for_other_client_is_rejected(rsa_keypair, jwks):
-    assert _rejected(rsa_keypair, jwks, {"token_use": "access", "client_id": "other-client"})
+@pytest.mark.asyncio
+async def test_cognito_access_token_for_other_client_is_rejected(rsa_keypair, jwks):
+    assert await _rejected(rsa_keypair, jwks, {"token_use": "access", "client_id": "other-client"})
 
 
-def test_cognito_access_token_without_client_id_is_rejected(rsa_keypair, jwks):
-    assert _rejected(rsa_keypair, jwks, {"token_use": "access"})
+@pytest.mark.asyncio
+async def test_cognito_access_token_without_client_id_is_rejected(rsa_keypair, jwks):
+    assert await _rejected(rsa_keypair, jwks, {"token_use": "access"})
 
 
-def test_cognito_id_token_is_rejected(rsa_keypair, jwks):
+@pytest.mark.asyncio
+async def test_cognito_id_token_is_rejected(rsa_keypair, jwks):
     """ID tokens are for the client, not for calling the API."""
-    assert _rejected(rsa_keypair, jwks, {"token_use": "id", "aud": "cigarlog"})
+    assert await _rejected(rsa_keypair, jwks, {"token_use": "id", "aud": "cigarlog"})
 
+
+# ---------------------------------------------------------------------------
+# New tests: ID token rejection (typ claim)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_keycloak_id_token_rejected(rsa_keypair, jwks):
+    """Keycloak-style ID token (with nonce) should be rejected."""
+    assert await _rejected(rsa_keypair, jwks, {"nonce": "abc123", "aud": "cigarlog"})
+
+
+@pytest.mark.asyncio
+async def test_keycloak_id_token_with_auth_time_rejected(rsa_keypair, jwks):
+    """Keycloak-style ID token (with auth_time) should be rejected."""
+    assert await _rejected(rsa_keypair, jwks, {"auth_time": 1234567890, "aud": "cigarlog"})
+
+
+# ---------------------------------------------------------------------------
+# New tests: sub required (no email fallback)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_token_without_sub_rejected(rsa_keypair, jwks):
+    """Token without sub claim should be rejected (no email fallback)."""
+    assert await _rejected(rsa_keypair, jwks, {"email": "test@example.com"})
+
+
+@pytest.mark.asyncio
+async def test_token_with_empty_sub_rejected(rsa_keypair, jwks):
+    """Token with empty sub claim should be rejected."""
+    assert await _rejected(rsa_keypair, jwks, {"sub": "", "email": "test@example.com"})
 
 
 # ---------------------------------------------------------------------------
@@ -234,44 +274,85 @@ def _userinfo_env(response_json: dict):
     resp = MagicMock()
     resp.json.return_value = response_json
     resp.raise_for_status.return_value = None
-    get = MagicMock(return_value=resp)
+    get = AsyncMock(return_value=resp)
     return (
-        patch("app.auth.jwt._discovery", return_value={"userinfo_endpoint": "https://idp/userinfo"}),
-        patch("app.auth.jwt.httpx.get", get),
+        patch("app.auth.jwt._discovery", new=AsyncMock(return_value={"userinfo_endpoint": "https://idp/userinfo"})),
+        patch("app.auth.jwt._get_async_client", return_value=MagicMock(get=get)),
         patch.dict("app.auth.jwt._userinfo_cache", clear=True),
     ), get
 
 
-def test_fetch_userinfo_calls_endpoint_with_bearer_and_caches():
+@pytest.mark.asyncio
+async def test_fetch_userinfo_calls_endpoint_with_bearer_and_caches():
     from app.auth.jwt import fetch_userinfo
 
     patches, get = _userinfo_env({"sub": "s1", "email": "a@b.c", "email_verified": "true"})
     with patches[0], patches[1], patches[2]:
-        first = fetch_userinfo("tok", "s1")
-        second = fetch_userinfo("tok", "s1")
+        first = await fetch_userinfo("tok", "s1")
+        second = await fetch_userinfo("tok", "s1")
 
     assert first == second and first["email"] == "a@b.c"
-    get.assert_called_once()
-    assert get.call_args.kwargs["headers"] == {"Authorization": "Bearer tok"}
+    assert get.await_count == 1
+    assert get.await_args.kwargs["headers"] == {"Authorization": "Bearer tok"}
 
 
-def test_fetch_userinfo_rejects_sub_mismatch():
+@pytest.mark.asyncio
+async def test_fetch_userinfo_rejects_sub_mismatch():
     from app.auth.jwt import fetch_userinfo
 
     patches, _ = _userinfo_env({"sub": "someone-else", "email": "v@b.c"})
     with patches[0], patches[1], patches[2]:
         with pytest.raises(HTTPException) as exc:
-            fetch_userinfo("tok", "s1")
+            await fetch_userinfo("tok", "s1")
     assert exc.value.status_code == 401
 
 
-def test_fetch_userinfo_without_endpoint_is_401():
+@pytest.mark.asyncio
+async def test_fetch_userinfo_without_endpoint_is_401():
     from app.auth.jwt import fetch_userinfo
 
     with (
-        patch("app.auth.jwt._discovery", return_value={}),
+        patch("app.auth.jwt._discovery", new=AsyncMock(return_value={})),
         patch.dict("app.auth.jwt._userinfo_cache", clear=True),
     ):
         with pytest.raises(HTTPException) as exc:
-            fetch_userinfo("tok", "s1")
+            await fetch_userinfo("tok", "s1")
     assert exc.value.status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# New tests: bounded LRU cache
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_fetch_userinfo_lru_eviction():
+    from app.auth.jwt import fetch_userinfo, _userinfo_cache, _MAX_USERINFO_ENTRIES
+
+    # Fill cache to capacity
+    with patch("app.auth.jwt._discovery", new=AsyncMock(return_value={"userinfo_endpoint": "https://idp/userinfo"})):
+        for i in range(_MAX_USERINFO_ENTRIES):
+            sub = f"user-{i}"
+            resp = MagicMock()
+            resp.json.return_value = {"sub": sub, "email": f"{sub}@example.com", "email_verified": "true"}
+            resp.raise_for_status.return_value = None
+            client = MagicMock()
+            client.get = AsyncMock(return_value=resp)
+            with patch("app.auth.jwt._get_async_client", return_value=client):
+                await fetch_userinfo("tok", sub)
+
+    assert len(_userinfo_cache) == _MAX_USERINFO_ENTRIES
+
+    # Add one more - should evict oldest
+    sub_new = "user-new"
+    resp = MagicMock()
+    resp.json.return_value = {"sub": sub_new, "email": f"{sub_new}@example.com", "email_verified": "true"}
+    resp.raise_for_status.return_value = None
+    client = MagicMock()
+    client.get = AsyncMock(return_value=resp)
+    with patch("app.auth.jwt._discovery", new=AsyncMock(return_value={"userinfo_endpoint": "https://idp/userinfo"})):
+        with patch("app.auth.jwt._get_async_client", return_value=client):
+            await fetch_userinfo("tok", sub_new)
+
+    assert len(_userinfo_cache) == _MAX_USERINFO_ENTRIES
+    assert "user-0" not in _userinfo_cache
+    assert sub_new in _userinfo_cache

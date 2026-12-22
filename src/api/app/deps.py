@@ -27,13 +27,9 @@ async def get_current_user(
     if credentials is None:
         raise HTTPException(status_code=401, detail="Missing authorization header")
 
-    claims = verify_token(credentials.credentials)
+    claims = await verify_token(credentials.credentials)
 
-    sub: str = (
-        claims.get("sub", "")
-        or claims.get("preferred_username", "")
-        or claims.get("email", "")
-    )
+    sub: str = claims.get("sub", "")
     email: str = claims.get("email", "")
     name: str = claims.get("name", "") or claims.get("preferred_username", "")
     if not sub:
@@ -42,7 +38,7 @@ async def get_current_user(
         # Cognito access tokens carry no email: ask the issuer's userinfo
         # endpoint. Only accept an address the IdP has verified, so a user
         # can't claim (and squat) someone else's unverified email.
-        info = fetch_userinfo(credentials.credentials, sub)
+        info = await fetch_userinfo(credentials.credentials, sub)
         if str(info.get("email_verified", "")).lower() != "true":
             raise HTTPException(status_code=401, detail="Email not verified")
         email = info.get("email", "")

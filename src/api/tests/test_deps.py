@@ -39,9 +39,9 @@ async def test_get_current_user_happy_path():
     creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="tok")
 
     with (
-        patch("app.deps.verify_token", return_value={
+        patch("app.deps.verify_token", new=AsyncMock(return_value={
             "sub": "test-sub", "email": "test@example.com", "name": "Test"
-        }),
+        })),
         patch("app.deps.set_transaction_identity", new=AsyncMock()),
     ):
         user = await get_current_user(creds, mock_session)
@@ -68,11 +68,11 @@ async def test_get_current_user_email_conflict_rejected():
     creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="tok")
 
     with (
-        patch("app.deps.verify_token", return_value={
+        patch("app.deps.verify_token", new=AsyncMock(return_value={
             "sub": "attacker-sub",
             "email": "victim@example.com",
             "name": "Attacker",
-        }),
+        })),
         patch("app.deps.set_transaction_identity", new=AsyncMock()),
     ):
         with pytest.raises(HTTPException) as exc:
@@ -96,8 +96,8 @@ async def test_get_current_user_missing_email_raises_401():
 
     # No email in the token and none from userinfo -> 401, no DB access.
     with (
-        patch("app.deps.verify_token", return_value={"sub": "some-sub"}),
-        patch("app.deps.fetch_userinfo", return_value={"sub": "some-sub", "email_verified": "true"}),
+        patch("app.deps.verify_token", new=AsyncMock(return_value={"sub": "some-sub"})),
+        patch("app.deps.fetch_userinfo", new=AsyncMock(return_value={"sub": "some-sub", "email_verified": "true"})),
     ):
         with pytest.raises(HTTPException) as exc:
             await get_current_user(creds, mock_session)
@@ -119,10 +119,10 @@ async def test_get_current_user_uses_verified_userinfo_email():
     creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="tok")
 
     with (
-        patch("app.deps.verify_token", return_value={"sub": "cog-sub", "token_use": "access"}),
-        patch("app.deps.fetch_userinfo", return_value={
+        patch("app.deps.verify_token", new=AsyncMock(return_value={"sub": "cog-sub", "token_use": "access"})),
+        patch("app.deps.fetch_userinfo", new=AsyncMock(return_value={
             "sub": "cog-sub", "email": "c@example.com", "email_verified": "true",
-        }) as mock_info,
+        })) as mock_info,
         patch("app.deps.set_transaction_identity", new=AsyncMock()),
     ):
         await get_current_user(creds, mock_session)
@@ -146,8 +146,8 @@ async def test_get_current_user_rejects_unverified_userinfo_email(verified):
         info["email_verified"] = verified
 
     with (
-        patch("app.deps.verify_token", return_value={"sub": "cog-sub", "token_use": "access"}),
-        patch("app.deps.fetch_userinfo", return_value=info),
+        patch("app.deps.verify_token", new=AsyncMock(return_value={"sub": "cog-sub", "token_use": "access"})),
+        patch("app.deps.fetch_userinfo", new=AsyncMock(return_value=info)),
     ):
         with pytest.raises(HTTPException) as exc:
             await get_current_user(creds, mock_session)
@@ -175,7 +175,7 @@ async def test_get_current_user_missing_sub_raises_401():
 
     creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="tok")
 
-    with patch("app.deps.verify_token", return_value={}):
+    with patch("app.deps.verify_token", new=AsyncMock(return_value={})):
         with pytest.raises(HTTPException) as exc:
             await get_current_user(creds, AsyncMock())
 
@@ -198,9 +198,9 @@ async def test_get_current_user_identity_failure_fails_closed():
     creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="tok")
 
     with (
-        patch("app.deps.verify_token", return_value={
+        patch("app.deps.verify_token", new=AsyncMock(return_value={
             "sub": "test-sub", "email": "test@example.com", "name": "Test"
-        }),
+        })),
         patch(
             "app.deps.set_transaction_identity",
             new=AsyncMock(side_effect=RuntimeError("boom")),
@@ -299,9 +299,9 @@ async def test_get_current_user_rejects_disabled_user():
     creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials="tok")
 
     with (
-        patch("app.deps.verify_token", return_value={
+        patch("app.deps.verify_token", new=AsyncMock(return_value={
             "sub": "test-sub", "email": "test@example.com", "name": "Test"
-        }),
+        })),
         patch("app.deps.set_transaction_identity", new=AsyncMock()),
     ):
         with pytest.raises(HTTPException) as exc:
