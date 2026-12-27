@@ -22,6 +22,8 @@ The API will be available at `http://localhost:8000`.
 | `JWT_AUDIENCE` | `cigarlog` | Expected `aud` claim in JWTs |
 | `RATE_LIMIT_READS_PER_MINUTE` | `600` | Per-user limit on GET requests. Over it, the API returns 429 with `Retry-After` |
 | `RATE_LIMIT_WRITES_PER_MINUTE` | `60` | Per-user limit on POST, PATCH and DELETE requests |
+| `RATE_LIMIT_IP_REQUESTS_PER_MINUTE` | `1500` | Limit per client IP on all requests except `/healthz`, signed in or not |
+| `TRUSTED_PROXIES` | `0` | Number of proxies in front of the API that append to `X-Forwarded-For`. `1` on AWS (the ALB) |
 | `MAX_BODY_BYTES` | `262144` | Largest request body. Over it, the API returns 413 |
 | `MAX_IMPORT_BODY_BYTES` | `10485760` | Largest request body for the import endpoints |
 | `DEBUG` | `false` | Enable SQLAlchemy echo and FastAPI debug mode |

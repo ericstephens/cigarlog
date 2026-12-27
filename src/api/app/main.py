@@ -8,7 +8,7 @@ from app.auth.jwt import close_async_client
 from app.body_limit import BodySizeLimitMiddleware
 from app.config import settings
 from app.db.session import engine
-from app.rate_limit import UserRateLimiter
+from app.rate_limit import IPRateLimitMiddleware, UserRateLimiter
 from app.routers import brands, cigars, factories, health, lounges, me, vitolas
 
 
@@ -37,6 +37,12 @@ def create_app() -> FastAPI:
         BodySizeLimitMiddleware,
         max_bytes=settings.MAX_BODY_BYTES,
         max_import_bytes=settings.MAX_IMPORT_BODY_BYTES,
+    )
+    # Added after the body limit, so it runs before it.
+    app.add_middleware(
+        IPRateLimitMiddleware,
+        requests_per_minute=settings.RATE_LIMIT_IP_REQUESTS_PER_MINUTE,
+        trusted_proxies=settings.TRUSTED_PROXIES,
     )
 
     # Security headers middleware
