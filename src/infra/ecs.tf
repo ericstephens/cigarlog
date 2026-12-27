@@ -53,6 +53,11 @@ resource "aws_ecs_task_definition" "api" {
           value = jsonencode([for o in split(",", var.cors_origins) : trimspace(o)])
         },
         {
+          # The ALB. The API reads the client IP it adds to X-Forwarded-For.
+          name  = "TRUSTED_PROXIES"
+          value = "1"
+        },
+        {
           name  = "NOTIFY_BACKEND"
           value = "ses"
         },

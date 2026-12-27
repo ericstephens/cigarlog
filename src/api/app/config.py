@@ -1,4 +1,4 @@
-from pydantic import PositiveInt, model_validator
+from pydantic import NonNegativeInt, PositiveInt, model_validator
 from sqlalchemy.engine import make_url
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     # Per user (spec NFR-X7)
     RATE_LIMIT_READS_PER_MINUTE: PositiveInt = 600
     RATE_LIMIT_WRITES_PER_MINUTE: PositiveInt = 60
+    # Per client IP, signed in or not. Above one user's reads + writes.
+    RATE_LIMIT_IP_REQUESTS_PER_MINUTE: PositiveInt = 1500
+    # Proxies we run in front of the API (AWS: 1, the ALB). Too high a value lets
+    # clients forge their IP.
+    TRUSTED_PROXIES: NonNegativeInt = 0
     MAX_BODY_BYTES: PositiveInt = 256 * 1024
     MAX_IMPORT_BODY_BYTES: PositiveInt = 10 * 1024 * 1024
 
