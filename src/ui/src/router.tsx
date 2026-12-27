@@ -1,4 +1,4 @@
-import { createRouter, createRootRoute, createRoute, redirect, Outlet, Link } from '@tanstack/react-router'
+import { createRouter, createRootRoute, createRoute, redirect } from '@tanstack/react-router'
 import LoginPage from './routes/login'
 import RegisterPage from './routes/register'
 import CallbackPage from './routes/callback'
@@ -8,80 +8,12 @@ import FactoriesPage from './routes/factories'
 import VitolasPage from './routes/vitolas'
 import CigarsPage from './routes/cigars'
 import SettingsPage from './routes/settings'
-import { useAuth } from './auth/AuthProvider'
-
-// Root layout with navigation
-function RootLayout() {
-  const { user, isAuthenticated, logout } = useAuth()
-  return (
-    <div className="min-h-screen bg-zinc-950 text-white">
-      <header className="border-b border-zinc-800 bg-zinc-900/50 backdrop-blur-sm sticky top-0 z-50">
-        <nav className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8" aria-label="Main navigation">
-          <div className="flex h-16 items-center justify-between">
-            <div className="flex items-center gap-8">
-              <Link to="/" className="text-xl font-bold text-amber-500">
-                CigarLog
-              </Link>
-              {isAuthenticated && (
-                <div className="hidden md:flex items-center gap-6">
-                  <Link to="/lounges" className="text-zinc-300 hover:text-white transition-colors">
-                    Lounges
-                  </Link>
-                  <Link to="/brands" className="text-zinc-300 hover:text-white transition-colors">
-                    Brands
-                  </Link>
-                  <Link to="/cigars" className="text-zinc-300 hover:text-white transition-colors">
-                    Cigars
-                  </Link>
-                  <Link to="/factories" className="text-zinc-300 hover:text-white transition-colors">
-                    Factories
-                  </Link>
-                  <Link to="/vitolas" className="text-zinc-300 hover:text-white transition-colors">
-                    Vitolas
-                  </Link>
-                </div>
-              )}
-            </div>
-            <div className="flex items-center gap-4">
-              {isAuthenticated ? (
-                <>
-                  <span className="text-sm text-zinc-400 hidden sm:block">
-                    {user?.profile.name || user?.profile.email}
-                  </span>
-                  <button
-                    onClick={logout}
-                    className="text-sm text-zinc-300 hover:text-white transition-colors"
-                  >
-                    Logout
-                  </button>
-                </>
-              ) : (
-                <div className="flex items-center gap-3">
-                  <Link to="/login" className="text-sm text-zinc-300 hover:text-white transition-colors">
-                    Login
-                  </Link>
-                  <Link
-                    to="/register"
-                    className="rounded-md bg-amber-500 px-4 py-2 text-sm font-medium text-zinc-950 hover:bg-amber-400 transition-colors"
-                  >
-                    Sign up
-                  </Link>
-                </div>
-              )}
-            </div>
-          </div>
-        </nav>
-      </header>
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <Outlet />
-      </main>
-    </div>
-  )
-}
+import App from './App'
 
 // Route tree
+// Signed-in pages get their menu from AppLayout (sidebar)
 const rootRoute = createRootRoute({
-  component: RootLayout,
+  component: App,
 })
 
 const loginRoute = createRoute({
