@@ -10,6 +10,7 @@ import { Modal } from '../components/ui/Modal'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { FormField } from '../components/ui/FormField'
+import { emptyToNull } from '../utils/forms'
 import { getMe } from '../api/me'
 import { getFactories, createFactory, updateFactory, deleteFactory, type Factory } from '../api/factories'
 
@@ -35,12 +36,8 @@ function FactoryForm({
   const save = useMutation({
     mutationFn: (data: FormData) => {
       const cleaned = {
-        ...Object.fromEntries(
-          Object.entries(data).map(([k, v]) =>
-            [k, v === '' ? undefined : v]
-          )
-        ),
-        // Required fields, restated because fromEntries loses their types
+        ...emptyToNull(data),
+        // Required fields, restated because they cannot be null
         name: data.name,
       }
       return initial ? updateFactory(token, initial.id, cleaned) : createFactory(token, cleaned)

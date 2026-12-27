@@ -11,8 +11,8 @@ export interface Vitola {
 
 export interface VitolaWrite {
   name: string
-  length_inches?: string
-  ring_gauge?: number
+  length_inches?: string | null
+  ring_gauge?: number | null
 }
 
 export const getVitolas = (token: string): Promise<Vitola[]> =>

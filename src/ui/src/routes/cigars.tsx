@@ -10,6 +10,7 @@ import { Modal } from '../components/ui/Modal'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { FormField } from '../components/ui/FormField'
+import { emptyToNull, withCurrent } from '../utils/forms'
 import { getMe } from '../api/me'
 import { getCigars, createCigar, updateCigar, deleteCigar, type Cigar } from '../api/cigars'
 import { getBrands } from '../api/brands'
@@ -64,12 +65,8 @@ function CigarForm({
   const save = useMutation({
     mutationFn: (data: FormData) => {
       const cleaned = {
-        ...Object.fromEntries(
-          Object.entries(data).map(([k, v]) =>
-            [k, v === '' ? undefined : v]
-          )
-        ),
-        // Required fields, restated because fromEntries loses their types
+        ...emptyToNull(data),
+        // Required fields, restated because they cannot be null
         name: data.name,
         brand_id: data.brand_id,
       }
@@ -108,8 +105,8 @@ function CigarForm({
           className="w-full rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-600"
         >
           <option value="">— Select brand —</option>
-          {brands.map((b) => (
-            <option key={b.id} value={b.id}>{b.name}</option>
+          {withCurrent(brands.map((b) => ({ value: b.id, label: b.name })), initial?.brand_id).map((o) => (
+            <option key={o.value} value={o.value}>{o.label}</option>
           ))}
         </select>
       </FormField>
@@ -119,8 +116,8 @@ function CigarForm({
           className="w-full rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-600"
         >
           <option value="">— None —</option>
-          {factories.map((f) => (
-            <option key={f.id} value={f.id}>{f.name}</option>
+          {withCurrent(factories.map((f) => ({ value: f.id, label: f.name })), initial?.factory_id).map((o) => (
+            <option key={o.value} value={o.value}>{o.label}</option>
           ))}
         </select>
       </FormField>
@@ -130,8 +127,8 @@ function CigarForm({
           className="w-full rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-600"
         >
           <option value="">— None —</option>
-          {vitolas.map((v) => (
-            <option key={v.id} value={v.id}>{v.name}</option>
+          {withCurrent(vitolas.map((v) => ({ value: v.id, label: v.name })), initial?.vitola_id).map((o) => (
+            <option key={o.value} value={o.value}>{o.label}</option>
           ))}
         </select>
       </FormField>
@@ -145,8 +142,8 @@ function CigarForm({
             className="w-full rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-600"
           >
             <option value="">— Select —</option>
-            {STRENGTHS.map((s) => (
-              <option key={s} value={s}>{s}</option>
+            {withCurrent(STRENGTHS.map((s) => ({ value: s, label: s })), initial?.strength).map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
             ))}
           </select>
         </FormField>

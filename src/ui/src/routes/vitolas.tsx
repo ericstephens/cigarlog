@@ -36,8 +36,8 @@ function VitolaForm({
     mutationFn: (data: FormData) => {
       const payload = {
         name: data.name,
-        length_inches: data.length_inches || undefined,
-        ring_gauge: data.ring_gauge === '' ? undefined : data.ring_gauge as number | undefined,
+        length_inches: data.length_inches || null,
+        ring_gauge: data.ring_gauge === '' ? null : data.ring_gauge,
       }
       return initial ? updateVitola(token, initial.id, payload) : createVitola(token, payload)
     },
