@@ -39,8 +39,24 @@ def upgrade() -> None:
         """
     )
     op.execute(
-        f"ALTER ROLE {LOGIN_ROLE} NOLOGIN NOSUPERUSER NOBYPASSRLS "
-        f"NOCREATEDB NOCREATEROLE"
+        f"ALTER ROLE {LOGIN_ROLE} NOLOGIN NOCREATEDB NOCREATEROLE"
+    )
+    # Only a superuser may set these two, and the RDS master user is not one.
+    # New roles have neither, so for other users it is enough to check.
+    op.execute(
+        f"""
+        DO $$
+        BEGIN
+            IF (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN
+                ALTER ROLE {LOGIN_ROLE} NOSUPERUSER NOBYPASSRLS;
+            ELSIF EXISTS (
+                SELECT 1 FROM pg_roles
+                WHERE rolname = '{LOGIN_ROLE}' AND (rolsuper OR rolbypassrls)
+            ) THEN
+                RAISE EXCEPTION '{LOGIN_ROLE} must not be SUPERUSER or BYPASSRLS';
+            END IF;
+        END $$
+        """
     )
 
     # ALTER ... OWNER TO requires the migration role to be able to SET ROLE to
@@ -58,7 +74,10 @@ def upgrade() -> None:
             WITH CHECK (true)
         """
     )
+    # Unless a superuser runs this, the new owner needs CREATE on the schema.
+    op.execute(f"GRANT CREATE ON SCHEMA public TO {LOGIN_ROLE}")
     op.execute(f"ALTER FUNCTION {FN} OWNER TO {LOGIN_ROLE}")
+    op.execute(f"REVOKE CREATE ON SCHEMA public FROM {LOGIN_ROLE}")
 
 
 def downgrade() -> None:

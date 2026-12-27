@@ -59,8 +59,25 @@ def upgrade() -> None:
         """
     )
     op.execute(
-        f"ALTER ROLE {APP_ROLE} LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB "
+        f"ALTER ROLE {APP_ROLE} LOGIN NOCREATEDB "
         f"NOCREATEROLE NOINHERIT PASSWORD {pw}"
+    )
+    # Only a superuser may set these two, and the RDS master user is not one.
+    # New roles have neither, so for other users it is enough to check.
+    op.execute(
+        f"""
+        DO $$
+        BEGIN
+            IF (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN
+                ALTER ROLE {APP_ROLE} NOSUPERUSER NOBYPASSRLS;
+            ELSIF EXISTS (
+                SELECT 1 FROM pg_roles
+                WHERE rolname = '{APP_ROLE}' AND (rolsuper OR rolbypassrls)
+            ) THEN
+                RAISE EXCEPTION '{APP_ROLE} must not be SUPERUSER or BYPASSRLS';
+            END IF;
+        END $$
+        """
     )
 
     # DML only — no DDL, no ownership.
