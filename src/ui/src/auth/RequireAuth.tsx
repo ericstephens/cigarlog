@@ -2,18 +2,18 @@ import { useEffect, type ReactNode } from 'react'
 import { useAuth } from './AuthProvider'
 
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { isAuthenticated, isLoading } = useAuth()
+  const { isAuthenticated, isLoading, isLoggingOut } = useAuth()
 
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
+    if (!isLoading && !isLoggingOut && !isAuthenticated) {
       window.location.replace('/login')
     }
-  }, [isLoading, isAuthenticated])
+  }, [isLoading, isLoggingOut, isAuthenticated])
 
-  if (isLoading) {
+  if (isLoading || isLoggingOut) {
     return (
       <div className="flex h-screen items-center justify-center bg-zinc-950 text-zinc-400">
-        Loading…
+        {isLoggingOut ? 'Signing out…' : 'Loading…'}
       </div>
     )
   }

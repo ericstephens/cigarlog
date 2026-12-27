@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query'
-import { userManager } from '../auth/AuthProvider'
 import { useAuth } from '../auth/AuthProvider'
 import { getMe } from '../api/me'
 
@@ -48,7 +47,7 @@ function NavLink({ item, isAdmin }: { item: NavItem; isAdmin: boolean }) {
 }
 
 export function Sidebar() {
-  const { user } = useAuth()
+  const { user, logout } = useAuth()
   const token = user?.access_token ?? ''
 
   const { data: me } = useQuery({
@@ -57,11 +56,6 @@ export function Sidebar() {
     enabled: !!token,
   })
   const isAdmin = me?.role === 'admin'
-
-  async function handleLogout() {
-    await userManager.removeUser()
-    window.location.replace('/login')
-  }
 
   return (
     <aside className="flex h-screen w-56 flex-col border-r border-zinc-800 bg-zinc-900">
@@ -86,7 +80,7 @@ export function Sidebar() {
           </p>
         )}
         <button
-          onClick={() => void handleLogout()}
+          onClick={() => void logout()}
           className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-red-400"
         >
           <span className="text-base">↩</span>

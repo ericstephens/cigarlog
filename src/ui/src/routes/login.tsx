@@ -8,6 +8,9 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
+  const signoutIncomplete =
+    new URLSearchParams(window.location.search).get('signout') === 'incomplete'
+
   async function signIn() {
     setError(null)
     setLoading(true)
@@ -26,6 +29,13 @@ export default function LoginPage() {
           <h1 className="text-3xl font-bold text-white">Cigar Log</h1>
           <p className="mt-2 text-sm text-zinc-400">Sign in to your account</p>
         </div>
+
+        {signoutIncomplete && (
+          <p role="alert" className="mb-4 text-xs text-red-400">
+            You are signed out of Cigar Log, but we could not confirm that your session with the
+            sign-in service ended. On a shared computer, sign in again, then log out.
+          </p>
+        )}
 
         {error && <p className="mb-4 text-xs text-red-400">{error}</p>}
 
