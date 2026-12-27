@@ -88,3 +88,21 @@ variable "cognito_logout_urls" {
   type        = list(string)
   default     = ["http://localhost:5173"]
 }
+
+variable "api_domain_name" {
+  description = "Domain name clients use for the API, e.g. api.example.com. Use a dedicated subdomain: the API sends HSTS with includeSubDomains. Point its DNS record (CNAME or alias) at the alb_dns_name output."
+  type        = string
+  validation {
+    condition     = can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$", var.api_domain_name))
+    error_message = "api_domain_name must be a bare domain name, without https:// or a path. Set TF_VAR_api_domain_name."
+  }
+}
+
+variable "api_certificate_arn" {
+  description = "ARN of an issued ACM certificate that covers api_domain_name, in aws_region"
+  type        = string
+  validation {
+    condition     = can(regex("^arn:aws[a-z-]*:acm:[a-z0-9-]+:[0-9]{12}:certificate/", var.api_certificate_arn))
+    error_message = "api_certificate_arn must be an ACM certificate ARN. Set TF_VAR_api_certificate_arn."
+  }
+}
