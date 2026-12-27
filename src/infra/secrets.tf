@@ -4,17 +4,16 @@
 # the task execution role at start), never as plaintext `environment` values.
 #
 #   api task       -> DATABASE_URL as cigarlog_app (no superuser, RLS applies)
-#   migrate task   -> DATABASE_URL as cigarlog_owner (schema owner, NOLOGIN)
+#   migrate task   -> DATABASE_URL as the RDS master user, which owns the schema
 #                     CIGARLOG_APP_DB_PASSWORD (sets cigarlog_app's password)
-#                     CIGARLOG_OWNER_DB_PASSWORD (sets cigarlog_owner's password)
 
 locals {
   db_endpoint = aws_db_instance.postgres.endpoint
 
   app_database_url = "postgresql+asyncpg://cigarlog_app:${urlencode(var.app_db_password)}@${local.db_endpoint}/${var.db_name}"
 
-  # Migration runs as cigarlog_owner (schema owner), not RDS master
-  migrate_database_url = "postgresql+psycopg2://${urlencode(var.owner_db_password)}@${local.db_endpoint}/${var.db_name}"
+  # No migration creates a separate owner role yet, so the master user migrates.
+  migrate_database_url = "postgresql+psycopg2://${urlencode(var.db_username)}:${urlencode(var.db_password)}@${local.db_endpoint}/${var.db_name}"
 }
 
 resource "aws_secretsmanager_secret" "app_database_url" {
@@ -30,7 +29,7 @@ resource "aws_secretsmanager_secret_version" "app_database_url" {
 
 resource "aws_secretsmanager_secret" "migrate_database_url" {
   name                    = "${var.app_name}/migrate/database-url"
-  description             = "Migration DATABASE_URL (schema owner)"
+  description             = "Migration DATABASE_URL (RDS master user)"
   recovery_window_in_days = var.secret_recovery_window_days
 }
 

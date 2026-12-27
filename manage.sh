@@ -259,6 +259,35 @@ case "$cmd" in
     echo "Restart './manage.sh api' and './manage.sh ui' to pick up Cognito settings."
     ;;
 
+  infra:migrate)
+    # Postgres on AWS accepts connections only from inside the VPC, so migrations
+    # run as a one-off ECS task from the image in the <app>-migrate ECR repository.
+    _require_tofu
+    cd "$INFRA_DIR"
+    cluster="$(tofu output -raw ecs_cluster_name)"
+    task_def="$(tofu output -raw migrate_task_definition)"
+    network="$(tofu output -raw migrate_network_configuration)"
+    task_arn="$(aws ecs run-task --cluster "$cluster" --task-definition "$task_def" \
+      --launch-type FARGATE --network-configuration "$network" \
+      --query 'tasks[0].taskArn' --output text)"
+    if [[ -z "$task_arn" || "$task_arn" == "None" ]]; then
+      echo "Error: ECS did not start the migrate task." >&2
+      exit 1
+    fi
+    echo "Running $task_arn ..."
+    aws ecs wait tasks-stopped --cluster "$cluster" --tasks "$task_arn"
+    exit_code="$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task_arn" \
+      --query 'tasks[0].containers[0].exitCode' --output text)"
+    if [[ "$exit_code" != "0" ]]; then
+      reason="$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task_arn" \
+        --query 'tasks[0].stoppedReason' --output text)"
+      echo "Error: migration failed (exit code: $exit_code): $reason" >&2
+      echo "Migration output is in CloudWatch, log streams 'migrate/...'." >&2
+      exit 1
+    fi
+    echo "Migrations applied."
+    ;;
+
   infra:destroy)
     _require_tofu
     echo "WARNING: this will destroy all AWS resources for cigarlog."
@@ -357,6 +386,7 @@ Usage: ./manage.sh <command> [args]
   infra:init            tofu init
   infra:plan [args]     tofu plan
   infra:apply [args]    tofu apply, then write .env files from outputs
+  infra:migrate         Run the migrate image as a one-off ECS task
   infra:destroy [args]  tofu destroy (prompts for confirmation)
   infra:outputs         Show all tofu outputs
   infra:env             Write .env / .env.local from current tofu outputs

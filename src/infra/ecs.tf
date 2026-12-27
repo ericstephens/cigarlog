@@ -90,8 +90,7 @@ resource "aws_ecs_task_definition" "api" {
 }
 
 # One-off migration task (no service). Run before deploying a new API version:
-#   aws ecs run-task --cluster <cluster> --task-definition <app>-migrate \
-#     --launch-type FARGATE --network-configuration '...'
+#   ./manage.sh infra:migrate
 resource "aws_ecs_task_definition" "migrate" {
   family                   = "${var.app_name}-migrate"
   requires_compatibilities = ["FARGATE"]
@@ -152,7 +151,7 @@ resource "aws_ecs_service" "api" {
     container_port   = 8000
   }
 
-  depends_on = [aws_lb_listener.http]
+  depends_on = [aws_lb_listener.https]
 
   tags = {
     Name = "${var.app_name}-api"

@@ -14,3 +14,6 @@ export TF_VAR_app_db_password="CHANGE_ME"
 export TF_VAR_owner_db_password="CHANGE_ME"
 export TF_VAR_secret_recovery_window_days=0
 export TF_VAR_notify_from_email="noreply@instructor-system.local"
+# HTTPS for the API. The certificate must be issued in ACM, in aws_region, for this domain.
+export TF_VAR_api_domain_name="api.example.com"
+export TF_VAR_api_certificate_arn="CHANGE_ME"

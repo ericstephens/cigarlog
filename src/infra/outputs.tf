@@ -43,14 +43,31 @@ output "migrate_task_definition" {
   value       = aws_ecs_task_definition.migrate.family
 }
 
+output "ecs_cluster_name" {
+  description = "ECS cluster that runs the API and the migrate task"
+  value       = aws_ecs_cluster.main.name
+}
+
+output "migrate_network_configuration" {
+  description = "Network configuration for the migrate task (aws ecs run-task)"
+  value = jsonencode({
+    awsvpcConfiguration = {
+      subnets        = [aws_subnet.public_1.id, aws_subnet.public_2.id]
+      securityGroups = [aws_security_group.migrate_sg.id]
+      # No NAT gateway: the task needs a public IP to pull its image.
+      assignPublicIp = "ENABLED"
+    }
+  })
+}
+
 output "alb_dns_name" {
-  description = "ALB DNS name"
+  description = "ALB DNS name; point the api_domain_name DNS record here"
   value       = aws_lb.main.dns_name
 }
 
 output "api_url" {
   description = "Base URL for the API"
-  value       = "http://${aws_lb.main.dns_name}"
+  value       = "https://${var.api_domain_name}"
 }
 
 output "cognito_user_pool_id" {

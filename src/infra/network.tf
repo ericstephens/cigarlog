@@ -74,6 +74,13 @@ resource "aws_security_group" "alb_sg" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
+  ingress {
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
   egress {
     from_port   = 0
     to_port     = 0
@@ -117,16 +124,33 @@ resource "aws_security_group" "api_sg" {
   }
 }
 
+# The migrate task accepts no connections; it pulls its image and reaches Postgres.
+resource "aws_security_group" "migrate_sg" {
+  name   = "${var.app_name}-migrate-sg"
+  vpc_id = aws_vpc.main.id
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  tags = {
+    Name = "${var.app_name}-migrate-sg"
+  }
+}
+
 resource "aws_security_group" "rds_sg" {
   name   = "${var.app_name}-rds-sg"
   vpc_id = aws_vpc.main.id
 
-  # Open to 0.0.0.0/0 so the host can run migrations/tests directly
+  # Only the API and the migrate task. Run migrations with ./manage.sh infra:migrate.
   ingress {
-    from_port   = 5432
-    to_port     = 5432
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+    from_port       = 5432
+    to_port         = 5432
+    protocol        = "tcp"
+    security_groups = [aws_security_group.api_sg.id, aws_security_group.migrate_sg.id]
   }
 
   egress {
