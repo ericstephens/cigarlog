@@ -44,7 +44,7 @@ jobs:
           cache: pip
           cache-dependency-path: |
             src/api/pyproject.toml
-            src/db/requirements.txt
+            src/db/requirements*.txt
 
       - uses: actions/setup-node@v5
         with:
@@ -58,7 +58,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          python -m venv src/db/.venv && src/db/.venv/bin/pip install -r src/db/requirements.txt
+          python -m venv src/db/.venv && src/db/.venv/bin/pip install -r src/db/requirements-dev.txt
           python -m venv src/api/.venv && src/api/.venv/bin/pip install -e 'src/api[dev]'
           npm ci --prefix src/ui
 

@@ -1,5 +1,4 @@
-# cigarlog src/db dependencies
+# cigarlog src/db runtime dependencies
 alembic==1.13.1
 sqlalchemy==2.0.32
 psycopg2-binary==2.9.9
-pytest==8.3.3
