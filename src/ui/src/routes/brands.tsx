@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useAuth } from '../auth/AuthProvider'
 import { RequireAuth } from '../auth/RequireAuth'
+import { useCanEditCatalog } from '../auth/useCanEditCatalog'
 import { AppLayout } from '../components/AppLayout'
 import { WebsiteLink } from '../components/WebsiteLink'
 import { Modal } from '../components/ui/Modal'
@@ -12,7 +13,6 @@ import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { FormField } from '../components/ui/FormField'
 import { emptyToNull } from '../utils/forms'
-import { getMe } from '../api/me'
 import { getBrands, createBrand, updateBrand, deleteBrand, type Brand } from '../api/brands'
 
 const schema = z.object({
@@ -97,12 +97,7 @@ function BrandsContent() {
   const token = user?.access_token ?? ''
   const queryClient = useQueryClient()
 
-  const { data: me } = useQuery({
-    queryKey: ['me'],
-    queryFn: () => getMe(token),
-    enabled: !!token,
-  })
-  const isAdmin = me?.role === 'admin'
+  const canEdit = useCanEditCatalog()
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Brand | undefined>(undefined)
@@ -149,7 +144,7 @@ function BrandsContent() {
     <>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-xl font-bold">Brands</h1>
-        {isAdmin && (
+        {canEdit && (
           <Button onClick={openCreate}>+ New brand</Button>
         )}
       </div>
@@ -157,7 +152,7 @@ function BrandsContent() {
       {isLoading ? (
         <p className="text-zinc-400">Loading…</p>
       ) : brands.length === 0 ? (
-        <p className="text-zinc-500">No brands yet.{isAdmin ? ' Create one above.' : ''}</p>
+        <p className="text-zinc-500">No brands yet.{canEdit ? ' Create one above.' : ''}</p>
       ) : (
         <div className="overflow-hidden rounded-lg border border-zinc-700">
           <table className="w-full text-sm">
@@ -166,7 +161,7 @@ function BrandsContent() {
                 <th className="px-4 py-3 font-medium">Name</th>
                 <th className="px-4 py-3 font-medium">Country</th>
                 <th className="px-4 py-3 font-medium">Website</th>
-                {isAdmin && <th className="px-4 py-3" />}
+                {canEdit && <th className="px-4 py-3" />}
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800">
@@ -177,7 +172,7 @@ function BrandsContent() {
                   <td className="px-4 py-3 text-zinc-400">
                     <WebsiteLink website={brand.website} />
                   </td>
-                  {isAdmin && (
+                  {canEdit && (
                     <td className="px-4 py-3 text-right">
                       <button
                         onClick={() => openEdit(brand)}

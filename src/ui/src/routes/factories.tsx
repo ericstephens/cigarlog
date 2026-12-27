@@ -5,13 +5,13 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useAuth } from '../auth/AuthProvider'
 import { RequireAuth } from '../auth/RequireAuth'
+import { useCanEditCatalog } from '../auth/useCanEditCatalog'
 import { AppLayout } from '../components/AppLayout'
 import { Modal } from '../components/ui/Modal'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { FormField } from '../components/ui/FormField'
 import { emptyToNull } from '../utils/forms'
-import { getMe } from '../api/me'
 import { getFactories, createFactory, updateFactory, deleteFactory, type Factory } from '../api/factories'
 
 const schema = z.object({
@@ -98,12 +98,7 @@ function FactoriesContent() {
   const token = user?.access_token ?? ''
   const queryClient = useQueryClient()
 
-  const { data: me } = useQuery({
-    queryKey: ['me'],
-    queryFn: () => getMe(token),
-    enabled: !!token,
-  })
-  const isAdmin = me?.role === 'admin'
+  const canEdit = useCanEditCatalog()
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Factory | undefined>(undefined)
@@ -150,7 +145,7 @@ function FactoriesContent() {
     <>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-xl font-bold">Factories</h1>
-        {isAdmin && (
+        {canEdit && (
           <Button onClick={openCreate}>+ New factory</Button>
         )}
       </div>
@@ -158,7 +153,7 @@ function FactoriesContent() {
       {isLoading ? (
         <p className="text-zinc-400">Loading…</p>
       ) : factories.length === 0 ? (
-        <p className="text-zinc-500">No factories yet.{isAdmin ? ' Create one above.' : ''}</p>
+        <p className="text-zinc-500">No factories yet.{canEdit ? ' Create one above.' : ''}</p>
       ) : (
         <div className="overflow-hidden rounded-lg border border-zinc-700">
           <table className="w-full text-sm">
@@ -167,7 +162,7 @@ function FactoriesContent() {
                 <th className="px-4 py-3 font-medium">Name</th>
                 <th className="px-4 py-3 font-medium">City</th>
                 <th className="px-4 py-3 font-medium">Country</th>
-                {isAdmin && <th className="px-4 py-3" />}
+                {canEdit && <th className="px-4 py-3" />}
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800">
@@ -176,7 +171,7 @@ function FactoriesContent() {
                   <td className="px-4 py-3 font-medium text-white">{factory.name}</td>
                   <td className="px-4 py-3 text-zinc-400">{factory.city ?? '—'}</td>
                   <td className="px-4 py-3 text-zinc-400">{factory.country ?? '—'}</td>
-                  {isAdmin && (
+                  {canEdit && (
                     <td className="px-4 py-3 text-right">
                       <button
                         onClick={() => openEdit(factory)}
