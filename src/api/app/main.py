@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.auth.jwt import close_async_client
+from app.body_limit import BodySizeLimitMiddleware
 from app.config import settings
 from app.db.session import engine
 from app.rate_limit import UserRateLimiter
@@ -32,27 +33,11 @@ def create_app() -> FastAPI:
         writes_per_minute=settings.RATE_LIMIT_WRITES_PER_MINUTE,
     )
 
-    # Request body size limit middleware
-    @app.middleware("http")
-    async def request_size_limit(request: Request, call_next):
-        # Check Content-Length header
-        content_length = request.headers.get("content-length")
-        if content_length:
-            length = int(content_length)
-            # Different limits for different endpoints
-            if request.url.path.startswith("/v1/imports") or request.url.path.startswith("/v1/admin/catalog-imports"):
-                max_size = 10 * 1024 * 1024  # 10MB for imports
-            else:
-                max_size = 256 * 1024  # 256KB default
-            if length > max_size:
-                from fastapi.responses import JSONResponse
-                return JSONResponse(
-                    status_code=413,
-                    content={"detail": f"Request body too large (max {max_size} bytes)"},
-                )
-
-        response: Response = await call_next(request)
-        return response
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        max_bytes=settings.MAX_BODY_BYTES,
+        max_import_bytes=settings.MAX_IMPORT_BODY_BYTES,
+    )
 
     # Security headers middleware
     @app.middleware("http")

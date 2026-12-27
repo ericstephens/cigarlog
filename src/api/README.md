@@ -22,6 +22,8 @@ The API will be available at `http://localhost:8000`.
 | `JWT_AUDIENCE` | `cigarlog` | Expected `aud` claim in JWTs |
 | `RATE_LIMIT_READS_PER_MINUTE` | `600` | Per-user limit on GET requests. Over it, the API returns 429 with `Retry-After` |
 | `RATE_LIMIT_WRITES_PER_MINUTE` | `60` | Per-user limit on POST, PATCH and DELETE requests |
+| `MAX_BODY_BYTES` | `262144` | Largest request body. Over it, the API returns 413 |
+| `MAX_IMPORT_BODY_BYTES` | `10485760` | Largest request body for the import endpoints |
 | `DEBUG` | `false` | Enable SQLAlchemy echo and FastAPI debug mode |
 
 Locally, `./manage.sh api` sets these from the repo-root `.env` (copy `.env.example`).
