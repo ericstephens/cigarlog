@@ -12,6 +12,7 @@ import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { FormField } from '../components/ui/FormField'
 import { StateSelect } from '../components/ui/StateSelect'
+import { emptyToNull } from '../utils/forms'
 import { getMe } from '../api/me'
 import { getLounges, createLounge, updateLounge, deleteLounge, type Lounge } from '../api/lounges'
 
@@ -41,12 +42,8 @@ function LoungeForm({
   const save = useMutation({
     mutationFn: (data: FormData) => {
       const cleaned = {
-        ...Object.fromEntries(
-          Object.entries(data).map(([k, v]) =>
-            [k, v === '' ? undefined : v]
-          )
-        ),
-        // Required fields, restated because fromEntries loses their types
+        ...emptyToNull(data),
+        // Required fields, restated because they cannot be null
         name: data.name,
       }
       return initial ? updateLounge(token, initial.id, cleaned) : createLounge(token, cleaned)
@@ -84,7 +81,7 @@ function LoungeForm({
           <Input {...register('city')} />
         </FormField>
         <FormField label="State" error={errors.state?.message}>
-          <StateSelect {...register('state')} />
+          <StateSelect {...register('state')} current={initial?.state} />
         </FormField>
       </div>
       <div className="grid grid-cols-2 gap-3">

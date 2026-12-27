@@ -11,6 +11,7 @@ import { Modal } from '../components/ui/Modal'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { FormField } from '../components/ui/FormField'
+import { emptyToNull } from '../utils/forms'
 import { getMe } from '../api/me'
 import { getBrands, createBrand, updateBrand, deleteBrand, type Brand } from '../api/brands'
 
@@ -35,14 +36,9 @@ function BrandForm({
 
   const save = useMutation({
     mutationFn: (data: FormData) => {
-      // Transform empty strings to undefined for optional fields
       const cleaned = {
-        ...Object.fromEntries(
-          Object.entries(data).map(([k, v]) =>
-            [k, v === '' ? undefined : v]
-          )
-        ),
-        // Required fields, restated because fromEntries loses their types
+        ...emptyToNull(data),
+        // Required fields, restated because they cannot be null
         name: data.name,
       }
       return initial ? updateBrand(token, initial.id, cleaned) : createBrand(token, cleaned)

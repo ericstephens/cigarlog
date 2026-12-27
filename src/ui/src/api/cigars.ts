@@ -19,14 +19,14 @@ export interface Cigar {
 export interface CigarWrite {
   name: string
   brand_id: string
-  factory_id?: string
-  vitola_id?: string
-  wrapper?: string
-  binder_origin?: string
-  filler_origin?: string
-  strength?: string
-  msrp?: string
-  description?: string
+  factory_id?: string | null
+  vitola_id?: string | null
+  wrapper?: string | null
+  binder_origin?: string | null
+  filler_origin?: string | null
+  strength?: string | null
+  msrp?: string | null
+  description?: string | null
 }
 
 export const getCigars = (token: string): Promise<Cigar[]> =>

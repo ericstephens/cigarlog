@@ -12,9 +12,9 @@ export interface Factory {
 
 export interface FactoryWrite {
   name: string
-  city?: string
-  country?: string
-  notes?: string
+  city?: string | null
+  country?: string | null
+  notes?: string | null
 }
 
 export const getFactories = (token: string): Promise<Factory[]> =>

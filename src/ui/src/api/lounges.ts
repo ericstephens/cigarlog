@@ -16,13 +16,13 @@ export interface Lounge {
 
 export interface LoungeWrite {
   name: string
-  city?: string
-  state?: string
-  country?: string
-  address?: string
-  postal_code?: string
-  website?: string
-  notes?: string
+  city?: string | null
+  state?: string | null
+  country?: string | null
+  address?: string | null
+  postal_code?: string | null
+  website?: string | null
+  notes?: string | null
 }
 
 export const getLounges = (token: string): Promise<Lounge[]> =>

@@ -12,9 +12,9 @@ export interface Brand {
 
 export interface BrandWrite {
   name: string
-  country?: string
-  website?: string
-  notes?: string
+  country?: string | null
+  website?: string | null
+  notes?: string | null
 }
 
 export const getBrands = (token: string): Promise<Brand[]> =>

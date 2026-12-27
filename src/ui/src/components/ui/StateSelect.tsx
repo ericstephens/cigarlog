@@ -1,4 +1,5 @@
 import { forwardRef } from 'react'
+import { withCurrent } from '../../utils/forms'
 
 const US_STATES = [
   ['AL', 'Alabama'], ['AK', 'Alaska'], ['AZ', 'Arizona'], ['AR', 'Arkansas'],
@@ -16,10 +17,13 @@ const US_STATES = [
   ['WI', 'Wisconsin'], ['WY', 'Wyoming'], ['DC', 'District of Columbia'],
 ] as const
 
-interface StateSelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {}
+interface StateSelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
+  /** The record's saved state, kept selectable when it is not a listed code. */
+  current?: string | null
+}
 
 export const StateSelect = forwardRef<HTMLSelectElement, StateSelectProps>(
-  ({ className, ...props }, ref) => (
+  ({ className, current, ...props }, ref) => (
     <select
       ref={ref}
       className={
@@ -30,10 +34,8 @@ export const StateSelect = forwardRef<HTMLSelectElement, StateSelectProps>(
       {...props}
     >
       <option value="">— select state —</option>
-      {US_STATES.map(([abbr, name]) => (
-        <option key={abbr} value={abbr}>
-          {abbr} – {name}
-        </option>
+      {withCurrent(US_STATES.map(([abbr, name]) => ({ value: abbr, label: `${abbr} – ${name}` })), current).map((o) => (
+        <option key={o.value} value={o.value}>{o.label}</option>
       ))}
     </select>
   ),
