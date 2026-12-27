@@ -29,7 +29,7 @@ async def list_vitolas(
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
     cursor: Annotated[str | None, Query()] = None,
 ) -> PaginatedResponse[VitolaResponse]:
-    stmt = select(Vitola).order_by(Vitola.name)
+    stmt = select(Vitola)
     stmt = apply_cursor_pagination(stmt, cursor, limit, (Vitola.name, Vitola.id))
     result = await db.execute(stmt)
     items = result.scalars().all()

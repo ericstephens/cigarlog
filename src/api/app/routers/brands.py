@@ -29,7 +29,7 @@ async def list_brands(
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
     cursor: Annotated[str | None, Query()] = None,
 ) -> PaginatedResponse[BrandResponse]:
-    stmt = select(Brand).where(Brand.deleted_at.is_(None)).order_by(Brand.name)
+    stmt = select(Brand).where(Brand.deleted_at.is_(None))
     stmt = apply_cursor_pagination(stmt, cursor, limit, (Brand.name, Brand.id))
     result = await db.execute(stmt)
     items = result.scalars().all()

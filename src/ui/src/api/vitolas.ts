@@ -1,4 +1,4 @@
-import { fetchWithAuth } from './client'
+import { fetchAllPages, fetchWithAuth } from './client'
 
 export interface Vitola {
   id: string
@@ -16,7 +16,7 @@ export interface VitolaWrite {
 }
 
 export const getVitolas = (token: string): Promise<Vitola[]> =>
-  fetchWithAuth('/v1/vitolas', token) as Promise<Vitola[]>
+  fetchAllPages<Vitola>('/v1/vitolas', token)
 
 export const createVitola = (token: string, data: VitolaWrite): Promise<Vitola> =>
   fetchWithAuth('/v1/vitolas', token, {

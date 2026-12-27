@@ -1,4 +1,4 @@
-import { fetchWithAuth } from './client'
+import { fetchAllPages, fetchWithAuth } from './client'
 
 export interface Factory {
   id: string
@@ -18,7 +18,7 @@ export interface FactoryWrite {
 }
 
 export const getFactories = (token: string): Promise<Factory[]> =>
-  fetchWithAuth('/v1/factories', token) as Promise<Factory[]>
+  fetchAllPages<Factory>('/v1/factories', token)
 
 export const createFactory = (token: string, data: FactoryWrite): Promise<Factory> =>
   fetchWithAuth('/v1/factories', token, {
