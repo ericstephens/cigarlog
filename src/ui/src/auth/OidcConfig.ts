@@ -9,6 +9,8 @@ export const oidcConfig: UserManagerSettings = {
   response_type: 'code',
   scope: 'openid email profile',
   post_logout_redirect_uri: window.location.origin,
+  // Fail fast, so logout can warn the user when the IdP does not answer
+  requestTimeoutInSeconds: 10,
   // Disable all automatic background behavior
   automaticSilentRenew: false,
   monitorSession: false,

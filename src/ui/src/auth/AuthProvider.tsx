@@ -8,6 +8,7 @@ interface AuthContextValue {
   user: User | null
   isLoading: boolean
   isAuthenticated: boolean
+  isLoggingOut: boolean
   login: () => Promise<void>
   logout: () => Promise<void>
   handleApiError: (error: unknown) => void
@@ -18,6 +19,7 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [isLoggingOut, setIsLoggingOut] = useState(false)
 
   const handleApiError = (error: unknown) => {
     // If we get a 401 from the API, clear the user and trigger re-auth
@@ -29,13 +31,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const logout = async () => {
-    await userManager.signoutRedirect({
-      // End the IdP session as well (not just the local session)
-      id_token_hint: user?.id_token,
-      post_logout_redirect_uri: oidcConfig.post_logout_redirect_uri,
-    })
-    setUser(null)
+    // signoutRedirect clears the local user before it navigates to the IdP.
+    // Without this flag RequireAuth sees "no user", goes to /login first and
+    // cancels that navigation, so the IdP session survives.
+    setIsLoggingOut(true)
+    try {
+      await userManager.signoutRedirect({
+        id_token_hint: user?.id_token,
+        post_logout_redirect_uri: oidcConfig.post_logout_redirect_uri,
+        // Cognito's /logout needs client_id + logout_uri instead of the standard
+        // OIDC parameters. Other providers ignore logout_uri.
+        extraQueryParams: {
+          client_id: oidcConfig.client_id,
+          logout_uri: oidcConfig.post_logout_redirect_uri ?? '',
+        },
+      })
+    } catch (err) {
+      // IdP unreachable or misconfigured: still sign out locally, and tell the
+      // user the IdP session may be alive (matters on shared machines).
+      console.error('IdP sign-out failed', err)
+      await userManager.removeUser()
+      window.location.replace('/login?signout=incomplete')
+    }
   }
+
+  useEffect(() => {
+    // Back/forward cache restores a page with its old in-memory user and token,
+    // even after logout. Reload so auth state comes from sessionStorage again.
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) window.location.reload()
+    }
+    window.addEventListener('pageshow', onPageShow)
+    return () => window.removeEventListener('pageshow', onPageShow)
+  }, [])
 
   useEffect(() => {
     // getUser() reads from sessionStorage — no network call, no redirect
@@ -63,6 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         isLoading,
         isAuthenticated: !!user && !user.expired,
+        isLoggingOut,
         login: () => userManager.signinRedirect(),
         logout,
         handleApiError,
