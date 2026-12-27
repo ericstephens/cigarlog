@@ -93,7 +93,7 @@ EOF
 # Run pytest in a component dir, preferring its project venv (.venv) so globally
 # installed pytest plugins (e.g. pytest-postgresql without libpq) don't interfere.
 #   api: python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
-#   db:  python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+#   db:  python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 _pytest() {
   local dir="$1"; shift
   if [ -x "$dir/.venv/bin/pytest" ]; then
@@ -110,7 +110,7 @@ case "$cmd" in
     echo "=== API (pip) ==="
     cd "$API_DIR" && pip install -e ".[dev]"
     echo "=== DB (pip) ==="
-    cd "$DB_DIR" && pip install -r requirements.txt
+    cd "$DB_DIR" && pip install -r requirements-dev.txt
     echo "=== UI (npm) ==="
     cd "$UI_DIR" && npm install
     echo ""

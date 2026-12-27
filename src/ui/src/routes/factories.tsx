@@ -34,11 +34,15 @@ function FactoryForm({
 
   const save = useMutation({
     mutationFn: (data: FormData) => {
-      const cleaned = Object.fromEntries(
-        Object.entries(data).map(([k, v]) =>
-          [k, v === '' ? undefined : v]
-        )
-      )
+      const cleaned = {
+        ...Object.fromEntries(
+          Object.entries(data).map(([k, v]) =>
+            [k, v === '' ? undefined : v]
+          )
+        ),
+        // Required fields, restated because fromEntries loses their types
+        name: data.name,
+      }
       return initial ? updateFactory(token, initial.id, cleaned) : createFactory(token, cleaned)
     },
     onSuccess: () => {
