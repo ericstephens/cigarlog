@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { useAuth } from '../auth/AuthProvider'
 import { RequireAuth } from '../auth/RequireAuth'
 import { AppLayout } from '../components/AppLayout'
+import { WebsiteLink } from '../components/WebsiteLink'
 import { Modal } from '../components/ui/Modal'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
@@ -209,16 +210,7 @@ function LoungesContent() {
                     {[lounge.city, lounge.state, lounge.country].filter(Boolean).join(', ') || '—'}
                   </td>
                   <td className="px-4 py-3 text-zinc-400">
-                    {lounge.website ? (
-                      <a
-                        href={lounge.website}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-amber-500 hover:underline"
-                      >
-                        {lounge.website.replace(/^https?:\/\//, '')}
-                      </a>
-                    ) : '—'}
+                    <WebsiteLink website={lounge.website} />
                   </td>
                   {isAdmin && (
                     <td className="px-4 py-3 text-right">

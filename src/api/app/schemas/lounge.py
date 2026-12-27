@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.types import WebsiteUrl
 
@@ -14,7 +14,7 @@ class LoungeResponse(BaseModel):
     country: str | None = None
     address: str | None = None
     postal_code: str | None = None
-    website: HttpUrl | None = None
+    website: str | None = None  # not validated: one bad stored row must not fail the list
     notes: str | None = None
     created_at: datetime
     updated_at: datetime
