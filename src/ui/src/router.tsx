@@ -1,15 +1,14 @@
-import { createRouter, createRootRoute, Outlet, Link } from '@tanstack/react-router'
-import { LoginPage } from './routes/login'
-import { RegisterPage } from './routes/register'
-import { CallbackPage } from './routes/callback'
-import { SettingsPage } from './routes/settings'
-import { LoungesPage } from './routes/lounges'
-import { BrandsPage } from './routes/brands'
-import { FactoriesPage } from './routes/factories'
-import { VitolasPage } from './routes/vitolas'
-import { CigarsPage } from './routes/cigars'
-import { SettingsPage } from './routes/settings'
-import { AuthProvider, useAuth } from './auth/AuthProvider'
+import { createRouter, createRootRoute, createRoute, redirect, Outlet, Link } from '@tanstack/react-router'
+import LoginPage from './routes/login'
+import RegisterPage from './routes/register'
+import CallbackPage from './routes/callback'
+import LoungesPage from './routes/lounges'
+import BrandsPage from './routes/brands'
+import FactoriesPage from './routes/factories'
+import VitolasPage from './routes/vitolas'
+import CigarsPage from './routes/cigars'
+import SettingsPage from './routes/settings'
+import { useAuth } from './auth/AuthProvider'
 
 // Root layout with navigation
 function RootLayout() {
@@ -47,7 +46,7 @@ function RootLayout() {
               {isAuthenticated ? (
                 <>
                   <span className="text-sm text-zinc-400 hidden sm:block">
-                    {user?.displayName || user?.email}
+                    {user?.profile.name || user?.profile.email}
                   </span>
                   <button
                     onClick={logout}
@@ -143,7 +142,7 @@ const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   beforeLoad: () => {
-    return { redirect: '/lounges' }
+    throw redirect({ to: '/lounges' })
   },
 })
 

@@ -63,11 +63,16 @@ function CigarForm({
 
   const save = useMutation({
     mutationFn: (data: FormData) => {
-      const cleaned = Object.fromEntries(
-        Object.entries(data).map(([k, v]) =>
-          [k, v === '' ? undefined : v]
-        )
-      )
+      const cleaned = {
+        ...Object.fromEntries(
+          Object.entries(data).map(([k, v]) =>
+            [k, v === '' ? undefined : v]
+          )
+        ),
+        // Required fields, restated because fromEntries loses their types
+        name: data.name,
+        brand_id: data.brand_id,
+      }
       return initial ? updateCigar(token, initial.id, cleaned) : createCigar(token, cleaned)
     },
     onSuccess: () => {
