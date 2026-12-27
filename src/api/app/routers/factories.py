@@ -29,7 +29,7 @@ async def list_factories(
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
     cursor: Annotated[str | None, Query()] = None,
 ) -> PaginatedResponse[FactoryResponse]:
-    stmt = select(Factory).where(Factory.deleted_at.is_(None)).order_by(Factory.name)
+    stmt = select(Factory).where(Factory.deleted_at.is_(None))
     stmt = apply_cursor_pagination(stmt, cursor, limit, (Factory.name, Factory.id))
     result = await db.execute(stmt)
     items = result.scalars().all()

@@ -29,7 +29,7 @@ async def list_cigars(
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
     cursor: Annotated[str | None, Query()] = None,
 ) -> PaginatedResponse[CigarResponse]:
-    stmt = select(Cigar).where(Cigar.deleted_at.is_(None)).order_by(Cigar.name)
+    stmt = select(Cigar).where(Cigar.deleted_at.is_(None))
     stmt = apply_cursor_pagination(stmt, cursor, limit, (Cigar.name, Cigar.id))
     result = await db.execute(stmt)
     items = result.scalars().all()

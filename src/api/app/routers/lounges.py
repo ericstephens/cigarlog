@@ -29,7 +29,7 @@ async def list_lounges(
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
     cursor: Annotated[str | None, Query()] = None,
 ) -> PaginatedResponse[LoungeResponse]:
-    stmt = select(Lounge).where(Lounge.deleted_at.is_(None)).order_by(Lounge.name)
+    stmt = select(Lounge).where(Lounge.deleted_at.is_(None))
     stmt = apply_cursor_pagination(stmt, cursor, limit, (Lounge.name, Lounge.id))
     result = await db.execute(stmt)
     items = result.scalars().all()

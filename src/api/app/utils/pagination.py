@@ -12,7 +12,9 @@ import base64
 import json
 from typing import Generic, Sequence, TypeVar
 
-from pydantic import BaseModel, Field
+from fastapi import HTTPException
+from pydantic import BaseModel
+from sqlalchemy import literal, tuple_
 
 T = TypeVar("T")
 
@@ -22,14 +24,23 @@ class PaginatedResponse(BaseModel, Generic[T]):
     next_cursor: str | None = None
 
 
-def encode_cursor(values: dict) -> str:
-    """Encode cursor dict as base64 JSON string."""
-    return base64.urlsafe_b64encode(json.dumps(values, separators=(",", ":")).encode()).decode()
+def encode_cursor(values: Sequence) -> str:
+    """Encode the last row's sort values as an opaque string."""
+    payload = json.dumps([str(v) for v in values], separators=(",", ":"))
+    return base64.urlsafe_b64encode(payload.encode()).decode()
 
 
-def decode_cursor(cursor: str) -> dict:
-    """Decode base64 cursor string back to dict."""
-    return json.loads(base64.urlsafe_b64decode(cursor.encode()).decode())
+def decode_cursor(cursor: str, order_by_cols: Sequence) -> list:
+    """Decode a cursor to typed sort values; 400 if it isn't one of ours."""
+    try:
+        values = json.loads(base64.urlsafe_b64decode(cursor.encode()))
+        if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
+            raise ValueError("not a list of strings")
+        return [
+            col.type.python_type(v) for col, v in zip(order_by_cols, values, strict=True)
+        ]
+    except ValueError as exc:  # includes base64, unicode and JSON decode errors
+        raise HTTPException(status_code=400, detail="Invalid cursor") from exc
 
 
 def apply_cursor_pagination(
@@ -37,42 +48,26 @@ def apply_cursor_pagination(
     cursor: str | None,
     limit: int,
     order_by_cols: Sequence,
-) -> tuple:
-    """Apply cursor-based pagination to a SQLAlchemy select statement.
+):
+    """Order a select by order_by_cols and restrict it to the page after cursor.
 
-    Args:
-        stmt: SQLAlchemy select statement
-        cursor: Opaque cursor string from previous page
-        limit: Maximum number of items to return (+1 to detect if there's a next page)
-        order_by_cols: Columns used for ordering (must match cursor fields)
-
-    Returns:
-        Tuple of (modified_stmt, next_cursor)
+    order_by_cols must be non-nullable and end in a unique column, so that rows
+    with equal names still have a fixed order. Fetches limit + 1 rows, which
+    lets get_next_cursor detect a next page.
     """
     if cursor:
-        cursor_data = decode_cursor(cursor)
-        # Build WHERE clause for cursor
-        # cursor contains the last item's ordering column values
-        conditions = []
-        for i, col in enumerate(order_by_cols):
-            cursor_val = cursor_data.get(f"c{i}")
-            if cursor_val is not None:
-                conditions.append(col > cursor_val)
-        if conditions:
-            from sqlalchemy import and_
-            stmt = stmt.where(and_(*conditions))
-
-    # Fetch limit + 1 to detect if there's a next page
-    stmt = stmt.limit(limit + 1)
-    return stmt
+        values = decode_cursor(cursor, order_by_cols)
+        # Row comparison: (name, id) > (x, y), not name > x AND id > y.
+        stmt = stmt.where(
+            tuple_(*order_by_cols)
+            > tuple_(*(literal(v, col.type) for col, v in zip(order_by_cols, values)))
+        )
+    return stmt.order_by(*order_by_cols).limit(limit + 1)
 
 
 def get_next_cursor(items: Sequence, limit: int, order_by_cols: Sequence) -> str | None:
-    """Generate next cursor from last item if there are more results."""
+    """Cursor for the last row of this page, or None if there is no next page."""
     if len(items) <= limit:
         return None
-    last_item = items[-1]
-    cursor_data = {}
-    for i, col in enumerate(order_by_cols):
-        cursor_data[f"c{i}"] = getattr(last_item, col.key)
-    return encode_cursor(cursor_data)
+    last_item = items[limit - 1]
+    return encode_cursor([getattr(last_item, col.key) for col in order_by_cols])
