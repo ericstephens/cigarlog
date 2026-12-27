@@ -17,7 +17,7 @@ dependencies = [
     "pydantic-settings==2.3.4",
     "python-jose[cryptography]==3.4.0",
     "httpx==0.28.1",
-    "slowapi==0.1.10",
+    "limits==5.8.0",
 ]
 
 [project.optional-dependencies]

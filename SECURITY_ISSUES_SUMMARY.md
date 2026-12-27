@@ -11,7 +11,7 @@ Generated from repository analysis on 2026-12-22. Issues ranked by **exploitabil
 | 1 | **Auth / IdP** | **Keycloak dev realm: `sslRequired: "none"`** — TLS not enforced locally; tokens and passwords sent in cleartext | **Critical** | Open | `keycloak/cigarlog-realm.json:13` |
 | 2 | **Auth / IdP** | **Keycloak dev realm: `verifyEmail: false`** — email verification disabled; enables account takeover via email squatting | **Critical** | Open | `keycloak/cigarlog-realm.json:7` |
 | 3 | **Auth / IdP** | **Keycloak dev user: default password `changeme-dev`** — known credential in source control | **Critical** | Open | `keycloak/cigarlog-realm.json:74` |
-| 4 | **API / Transport** | **No rate limiting implemented** — NFR-X7 specifies 600R/60W per minute per user; zero enforcement in code | **High** | Open | `src/api/app/main.py`, `docs/spec.md:318` |
+| 4 | **API / Transport** | **Per-user rate limiting** — NFR-X7 specifies 600R/60W per minute per user; enforced after token verification, 429 with `Retry-After`. Requests without a valid token are not limited | **High** | Verified OK | `src/api/app/rate_limit.py`, `src/api/tests/test_rate_limit.py` |
 | 5 | **API / Transport** | **No Content-Security-Policy header** — NFR-X6 requires strict CSP; not present in FastAPI middleware | **High** | Open | `src/api/app/main.py:26-32` |
 | 6 | **API / Transport** | **CORS allows all methods/headers (`*`)** — over-permissive; should restrict to required verbs and headers | **Medium** | Open | `src/api/app/main.py:30-31` |
 | 7 | **API / Transport** | **No HSTS enforcement in API** — NFR-X2 requires TLS 1.2+ and HSTS; no `Strict-Transport-Security` header | **Medium** | Open | `src/api/app/main.py`, `docs/spec.md:313` |
@@ -34,7 +34,6 @@ Generated from repository analysis on 2026-12-22. Issues ranked by **exploitabil
 | Priority | Action | Rationale |
 |----------|--------|-----------|
 | **P0** | **Fix Keycloak dev realm**: set `sslRequired: "external"`, `verifyEmail: true`, rotate `changeme-dev` password | Prevents credential theft and account takeover in any environment using the realm export |
-| **P0** | **Implement rate limiting** (per-user, sliding window) on all `/v1/*` routes | NFR-X7 requirement; prevents abuse, credential stuffing, DoS |
 | **P1** | **Add CSP + HSTS middleware** to FastAPI | NFR-X2/X6 compliance; mitigates XSS and MITM |
 
 ---

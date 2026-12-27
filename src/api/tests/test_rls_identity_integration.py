@@ -14,6 +14,8 @@ from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from helpers import make_request
+
 pytestmark = pytest.mark.integration
 
 APP_TEST_DB_URL = os.environ.get(
@@ -62,7 +64,7 @@ async def test_identity_survives_commit(session_factory):
 
     async with session_factory() as db:
         with patch("app.deps.verify_token", return_value=claims):
-            user = await get_current_user(creds, db)
+            user = await get_current_user(make_request(), creds, db)
 
         assert await _current_identity(db) == str(user.id)
 

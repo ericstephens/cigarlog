@@ -8,6 +8,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from sqlalchemy.exc import IntegrityError
 
+from helpers import make_request
+
 
 def _make_user(sub="test-sub", email="test@example.com"):
     user = MagicMock()
@@ -46,7 +48,7 @@ async def test_get_current_user_happy_path():
         })),
         patch("app.deps.set_transaction_identity", new=AsyncMock()),
     ):
-        user = await get_current_user(creds, mock_session)
+        user = await get_current_user(make_request(), creds, mock_session)
 
     assert user is mock_user
     # SELECT only — no commit because user exists and hasn't changed
@@ -79,7 +81,7 @@ async def test_get_current_user_upserts_new_user():
         })),
         patch("app.deps.set_transaction_identity", new=AsyncMock()),
     ):
-        user = await get_current_user(creds, mock_session)
+        user = await get_current_user(make_request(), creds, mock_session)
 
     assert user is mock_user
     assert mock_session.execute.await_count == 2
@@ -113,7 +115,7 @@ async def test_get_current_user_updates_changed_email():
         })),
         patch("app.deps.set_transaction_identity", new=AsyncMock()),
     ):
-        user = await get_current_user(creds, mock_session)
+        user = await get_current_user(make_request(), creds, mock_session)
 
     assert user is mock_user_updated
     assert mock_session.execute.await_count == 2
@@ -153,7 +155,7 @@ async def test_get_current_user_email_conflict_rejected():
         patch("app.deps.set_transaction_identity", new=AsyncMock()),
     ):
         with pytest.raises(HTTPException) as exc:
-            await get_current_user(creds, mock_session)
+            await get_current_user(make_request(), creds, mock_session)
 
     assert exc.value.status_code == 409
     mock_session.rollback.assert_awaited_once()
@@ -177,7 +179,7 @@ async def test_get_current_user_missing_email_raises_401():
         patch("app.deps.fetch_userinfo", new=AsyncMock(return_value={"sub": "some-sub", "email_verified": "true"})),
     ):
         with pytest.raises(HTTPException) as exc:
-            await get_current_user(creds, mock_session)
+            await get_current_user(make_request(), creds, mock_session)
 
     assert exc.value.status_code == 401
     mock_session.execute.assert_not_awaited()
@@ -203,7 +205,7 @@ async def test_get_current_user_uses_verified_userinfo_email():
         })) as mock_info,
         patch("app.deps.set_transaction_identity", new=AsyncMock()),
     ):
-        await get_current_user(creds, mock_session)
+        await get_current_user(make_request(), creds, mock_session)
 
     mock_info.assert_called_once_with("tok", "cog-sub")
     params = mock_session.execute.await_args.args[1]
@@ -229,7 +231,7 @@ async def test_get_current_user_rejects_unverified_userinfo_email(verified):
         patch("app.deps.fetch_userinfo", new=AsyncMock(return_value=info)),
     ):
         with pytest.raises(HTTPException) as exc:
-            await get_current_user(creds, mock_session)
+            await get_current_user(make_request(), creds, mock_session)
 
     assert exc.value.status_code == 401
     mock_session.execute.assert_not_awaited()
@@ -241,7 +243,7 @@ async def test_get_current_user_missing_token_raises_401():
     from fastapi import HTTPException
 
     with pytest.raises(HTTPException) as exc:
-        await get_current_user(None, AsyncMock())
+        await get_current_user(make_request(), None, AsyncMock())
 
     assert exc.value.status_code == 401
 
@@ -256,7 +258,7 @@ async def test_get_current_user_missing_sub_raises_401():
 
     with patch("app.deps.verify_token", new=AsyncMock(return_value={})):
         with pytest.raises(HTTPException) as exc:
-            await get_current_user(creds, AsyncMock())
+            await get_current_user(make_request(), creds, AsyncMock())
 
     assert exc.value.status_code == 401
 
@@ -287,7 +289,7 @@ async def test_get_current_user_identity_failure_fails_closed():
         ),
     ):
         with pytest.raises(HTTPException) as exc:
-            await get_current_user(creds, mock_session)
+            await get_current_user(make_request(), creds, mock_session)
 
     assert exc.value.status_code == 500
     mock_session.rollback.assert_awaited_once()
@@ -396,7 +398,7 @@ async def test_get_current_user_rejects_disabled_user():
         patch("app.deps.set_transaction_identity", new=AsyncMock()),
     ):
         with pytest.raises(HTTPException) as exc:
-            await get_current_user(creds, mock_session)
+            await get_current_user(make_request(), creds, mock_session)
 
     assert exc.value.status_code == 403
     mock_session.rollback.assert_awaited()
@@ -434,7 +436,7 @@ async def test_get_current_user_rejects_deleted_user():
         patch("app.deps.set_transaction_identity", new=AsyncMock()),
     ):
         with pytest.raises(HTTPException) as exc:
-            await get_current_user(creds, mock_session)
+            await get_current_user(make_request(), creds, mock_session)
 
     assert exc.value.status_code == 403
     mock_session.rollback.assert_awaited()
