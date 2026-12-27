@@ -35,6 +35,8 @@ function ShowAuth() {
 describe('AuthProvider', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
+    sessionStorage.clear()
     mockManager.getUser.mockResolvedValue(null)
   })
 
@@ -80,6 +82,8 @@ describe('logout from the sidebar', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
+    sessionStorage.clear()
     vi.stubGlobal('location', { ...window.location, pathname: '/lounges', replace })
     // No access_token, so the sidebar does not call the API.
     mockManager.getUser.mockResolvedValue({ id_token: 'id-token', expired: false, profile: {} })
@@ -97,6 +101,16 @@ describe('logout from the sidebar', () => {
         extraQueryParams: { client_id: 'cigarlog', logout_uri: expect.stringMatching(/^http/) },
       }),
     )
+  })
+
+  it('still ends the IdP session when localStorage fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota')
+    })
+    await renderAndLogOut()
+    setItem.mockRestore()
+    expect(mockManager.signoutRedirect).toHaveBeenCalled()
   })
 
   it('does not go to /login while the IdP redirect is pending', async () => {
@@ -124,5 +138,53 @@ describe('logout from the sidebar', () => {
     await renderAndLogOut()
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/login?signout=incomplete'))
     expect(mockManager.removeUser).toHaveBeenCalled()
+  })
+})
+
+describe('logout in another tab', () => {
+  const KEY = 'cigarlog.logout'
+
+  function renderAuth() {
+    render(
+      <AuthProvider>
+        <ShowAuth />
+      </AuthProvider>,
+    )
+  }
+
+  function logOutInOtherTab() {
+    localStorage.setItem(KEY, 'other-tab-logout')
+    window.dispatchEvent(new StorageEvent('storage', { key: KEY }))
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    sessionStorage.clear()
+    mockManager.getUser.mockResolvedValue({ expired: false, profile: {} })
+  })
+
+  it('signs out this tab while it is open', async () => {
+    renderAuth()
+    expect(await screen.findByText('authenticated')).toBeInTheDocument()
+    logOutInOtherTab()
+    expect(mockManager.removeUser).toHaveBeenCalled()
+  })
+
+  it('signs out this tab when it loads later', async () => {
+    localStorage.setItem(KEY, 'other-tab-logout')
+    renderAuth()
+    await waitFor(() => expect(mockManager.removeUser).toHaveBeenCalled())
+    expect(screen.getByText('not-authenticated')).toBeInTheDocument()
+  })
+
+  it('keeps a session that started after the logout', async () => {
+    localStorage.setItem(KEY, 'earlier-logout')
+    mockManager.getUser.mockResolvedValue(null)
+    renderAuth()
+    act(() => mockManager.events.addUserLoaded.mock.calls[0][0]({ expired: false, profile: {} }))
+    expect(await screen.findByText('authenticated')).toBeInTheDocument()
+    expect(sessionStorage.getItem(KEY)).toBe('earlier-logout')
+    expect(mockManager.removeUser).not.toHaveBeenCalled()
   })
 })

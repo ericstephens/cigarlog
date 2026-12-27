@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { UserManager, type User } from 'oidc-client-ts'
 import { oidcConfig } from './OidcConfig'
+import { announceLogout, loggedOutElsewhere, markSignedIn, onLogoutElsewhere } from './logoutSignal'
 
 export const userManager = new UserManager(oidcConfig)
 
@@ -35,6 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Without this flag RequireAuth sees "no user", goes to /login first and
     // cancels that navigation, so the IdP session survives.
     setIsLoggingOut(true)
+    announceLogout()
     try {
       await userManager.signoutRedirect({
         id_token_hint: user?.id_token,
@@ -67,7 +69,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // getUser() reads from sessionStorage — no network call, no redirect
-    userManager.getUser().then((u) => {
+    userManager.getUser().then(async (u) => {
+      if (u && loggedOutElsewhere()) {
+        await userManager.removeUser()
+        u = null
+      }
       // Treat expired users as logged out
       setUser(u && !u.expired ? u : null)
       setIsLoading(false)
@@ -75,11 +81,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null)
       setIsLoading(false)
     })
-    const loadedCb = (u: User) => setUser(u)
+    const loadedCb = (u: User) => {
+      markSignedIn()
+      setUser(u)
+    }
     const unloadedCb = () => setUser(null)
     userManager.events.addUserLoaded(loadedCb)
     userManager.events.addUserUnloaded(unloadedCb)
+    // removeUser raises userUnloaded, and RequireAuth then goes to /login
+    const stopListening = onLogoutElsewhere(() => void userManager.removeUser())
     return () => {
+      stopListening()
       userManager.events.removeUserLoaded(loadedCb)
       userManager.events.removeUserUnloaded(unloadedCb)
     }
