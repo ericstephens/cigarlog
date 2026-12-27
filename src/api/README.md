@@ -20,6 +20,8 @@ The API will be available at `http://localhost:8000`.
 | `DATABASE_URL` | dev: `cigarlog_app` on `127.0.0.1:5433` | Async URL. Must use the least-privilege `cigarlog_app` role, never `postgres` (bypasses RLS) |
 | `OIDC_ISSUER` | `http://localhost:8080/local` | OIDC provider issuer URL (used to fetch JWKS and verify `iss` claim) |
 | `JWT_AUDIENCE` | `cigarlog` | Expected `aud` claim in JWTs |
+| `RATE_LIMIT_READS_PER_MINUTE` | `600` | Per-user limit on GET requests. Over it, the API returns 429 with `Retry-After` |
+| `RATE_LIMIT_WRITES_PER_MINUTE` | `60` | Per-user limit on POST, PATCH and DELETE requests |
 | `DEBUG` | `false` | Enable SQLAlchemy echo and FastAPI debug mode |
 
 Locally, `./manage.sh api` sets these from the repo-root `.env` (copy `.env.example`).

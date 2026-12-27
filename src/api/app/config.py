@@ -1,4 +1,4 @@
-from pydantic import model_validator
+from pydantic import PositiveInt, model_validator
 from sqlalchemy.engine import make_url
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     JWT_AUDIENCE: str = "cigarlog"
     DEBUG: bool = False
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000"]
+    # Per user (spec NFR-X7)
+    RATE_LIMIT_READS_PER_MINUTE: PositiveInt = 600
+    RATE_LIMIT_WRITES_PER_MINUTE: PositiveInt = 60
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

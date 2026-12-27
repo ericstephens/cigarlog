@@ -3,27 +3,12 @@ from typing import AsyncGenerator
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from slowapi import Limiter, _rate_limit_exceeded_handler
-from slowapi.util import get_remote_address
-from slowapi.errors import RateLimitExceeded
 
 from app.auth.jwt import close_async_client
 from app.config import settings
 from app.db.session import engine
+from app.rate_limit import UserRateLimiter
 from app.routers import brands, cigars, factories, health, lounges, me, vitolas
-
-
-# Rate limiter: per-user (keyed by user ID from JWT) with fallback to IP
-def _rate_limit_key(request: Request) -> str:
-    # Try to get user ID from request state (set by auth middleware)
-    user_id = getattr(request.state, "user_id", None)
-    if user_id:
-        return f"user:{user_id}"
-    # Fallback to IP for unauthenticated endpoints
-    return f"ip:{get_remote_address(request)}"
-
-
-limiter = Limiter(key_func=_rate_limit_key, default_limits=["600/minute", "60/minute:write"])
 
 
 @asynccontextmanager
@@ -41,9 +26,11 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # Rate limiting
-    app.state.limiter = limiter
-    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+    # Per-user rate limits, enforced in get_current_user
+    app.state.rate_limiter = UserRateLimiter(
+        reads_per_minute=settings.RATE_LIMIT_READS_PER_MINUTE,
+        writes_per_minute=settings.RATE_LIMIT_WRITES_PER_MINUTE,
+    )
 
     # Request body size limit middleware
     @app.middleware("http")
@@ -102,6 +89,7 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "If-Match"],
+        expose_headers=["Retry-After"],
     )
 
     app.include_router(health.router)
