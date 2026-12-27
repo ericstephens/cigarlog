@@ -83,6 +83,9 @@ export const mockCigars = [
   },
 ]
 
+// List endpoints return PaginatedResponse (src/api/app/utils/pagination.py).
+export const page = <T,>(items: T[], next_cursor: string | null = null) => ({ items, next_cursor })
+
 export const handlers = [
   http.get('*/v1/me', () => HttpResponse.json(mockUser)),
   http.patch('*/v1/me', async ({ request }) => {
@@ -90,7 +93,7 @@ export const handlers = [
     return HttpResponse.json({ ...mockUser, ...body })
   }),
 
-  http.get('*/v1/lounges', () => HttpResponse.json(mockLounges)),
+  http.get('*/v1/lounges', () => HttpResponse.json(page(mockLounges))),
   http.post('*/v1/lounges', async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>
     return HttpResponse.json(
@@ -104,7 +107,7 @@ export const handlers = [
   }),
   http.delete('*/v1/lounges/:id', () => new HttpResponse(null, { status: 204 })),
 
-  http.get('*/v1/brands', () => HttpResponse.json(mockBrands)),
+  http.get('*/v1/brands', () => HttpResponse.json(page(mockBrands))),
   http.post('*/v1/brands', async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>
     return HttpResponse.json(
@@ -118,7 +121,7 @@ export const handlers = [
   }),
   http.delete('*/v1/brands/:id', () => new HttpResponse(null, { status: 204 })),
 
-  http.get('*/v1/factories', () => HttpResponse.json(mockFactories)),
+  http.get('*/v1/factories', () => HttpResponse.json(page(mockFactories))),
   http.post('*/v1/factories', async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>
     return HttpResponse.json(
@@ -132,7 +135,7 @@ export const handlers = [
   }),
   http.delete('*/v1/factories/:id', () => new HttpResponse(null, { status: 204 })),
 
-  http.get('*/v1/vitolas', () => HttpResponse.json(mockVitolas)),
+  http.get('*/v1/vitolas', () => HttpResponse.json(page(mockVitolas))),
   http.post('*/v1/vitolas', async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>
     return HttpResponse.json(
@@ -146,7 +149,7 @@ export const handlers = [
   }),
   http.delete('*/v1/vitolas/:id', () => new HttpResponse(null, { status: 204 })),
 
-  http.get('*/v1/cigars', () => HttpResponse.json(mockCigars)),
+  http.get('*/v1/cigars', () => HttpResponse.json(page(mockCigars))),
   http.post('*/v1/cigars', async ({ request }) => {
     const body = (await request.json()) as Record<string, unknown>
     return HttpResponse.json(

@@ -1,4 +1,4 @@
-import { fetchWithAuth } from './client'
+import { fetchAllPages, fetchWithAuth } from './client'
 
 export interface Brand {
   id: string
@@ -18,7 +18,7 @@ export interface BrandWrite {
 }
 
 export const getBrands = (token: string): Promise<Brand[]> =>
-  fetchWithAuth('/v1/brands', token) as Promise<Brand[]>
+  fetchAllPages<Brand>('/v1/brands', token)
 
 export const createBrand = (token: string, data: BrandWrite): Promise<Brand> =>
   fetchWithAuth('/v1/brands', token, {

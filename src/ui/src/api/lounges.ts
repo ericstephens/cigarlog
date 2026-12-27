@@ -1,4 +1,4 @@
-import { fetchWithAuth } from './client'
+import { fetchAllPages, fetchWithAuth } from './client'
 
 export interface Lounge {
   id: string
@@ -26,7 +26,7 @@ export interface LoungeWrite {
 }
 
 export const getLounges = (token: string): Promise<Lounge[]> =>
-  fetchWithAuth('/v1/lounges', token) as Promise<Lounge[]>
+  fetchAllPages<Lounge>('/v1/lounges', token)
 
 export const createLounge = (token: string, data: LoungeWrite): Promise<Lounge> =>
   fetchWithAuth('/v1/lounges', token, {

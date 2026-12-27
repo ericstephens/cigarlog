@@ -1,4 +1,4 @@
-import { fetchWithAuth } from './client'
+import { fetchAllPages, fetchWithAuth } from './client'
 
 export interface Cigar {
   id: string
@@ -30,7 +30,7 @@ export interface CigarWrite {
 }
 
 export const getCigars = (token: string): Promise<Cigar[]> =>
-  fetchWithAuth('/v1/cigars', token) as Promise<Cigar[]>
+  fetchAllPages<Cigar>('/v1/cigars', token)
 
 export const createCigar = (token: string, data: CigarWrite): Promise<Cigar> =>
   fetchWithAuth('/v1/cigars', token, {
