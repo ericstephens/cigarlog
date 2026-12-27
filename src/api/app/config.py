@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     # Per user (spec NFR-X7)
     RATE_LIMIT_READS_PER_MINUTE: PositiveInt = 600
     RATE_LIMIT_WRITES_PER_MINUTE: PositiveInt = 60
+    MAX_BODY_BYTES: PositiveInt = 256 * 1024
+    MAX_IMPORT_BODY_BYTES: PositiveInt = 10 * 1024 * 1024
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

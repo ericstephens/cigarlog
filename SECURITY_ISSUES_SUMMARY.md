@@ -15,7 +15,7 @@ Generated from repository analysis on 2026-12-22. Issues ranked by **exploitabil
 | 5 | **API / Transport** | **No Content-Security-Policy header** — NFR-X6 requires strict CSP; not present in FastAPI middleware | **High** | Open | `src/api/app/main.py:26-32` |
 | 6 | **API / Transport** | **CORS allows all methods/headers (`*`)** — over-permissive; should restrict to required verbs and headers | **Medium** | Open | `src/api/app/main.py:30-31` |
 | 7 | **API / Transport** | **No HSTS enforcement in API** — NFR-X2 requires TLS 1.2+ and HSTS; no `Strict-Transport-Security` header | **Medium** | Open | `src/api/app/main.py`, `docs/spec.md:313` |
-| 8 | **API / Input** | **No request body size limit** — default Starlette limit (1MB) may be too high for smoke-log POSTs; no explicit cap | **Medium** | Open | `src/api/app/main.py` |
+| 8 | **API / Input** | **Request body size limit** — 256 KB, 10 MB for imports; counted as bytes arrive, so chunked requests are covered | **Medium** | Verified OK | `src/api/app/body_limit.py`, `src/api/tests/test_body_limit.py` |
 | 9 | **Auth / Token** | **No refresh-token rotation / reuse detection in API layer** — Keycloak has `refreshTokenMaxReuse: 0` but API doesn't validate rotation | **Medium** | Open | `src/api/app/auth/jwt.py`, `keycloak/cigarlog-realm.json:15` |
 | 10 | **Auth / Token** | **JWKS cache TTL = 5 min** — key rotation window up to 5 min where revoked keys still accepted | **Low** | Open | `src/api/app/auth/jwt.py:13` |
 | 11 | **DB / RLS** | **`app_user_insert` policy uses `WITH CHECK (true)`** — allows any authenticated user to insert rows for any `idp_subject` (mitigated by `app_login_upsert` being sole write path) | **Low** | Mitigated | `src/db/migrations/versions/0001_initial_schema.py:118-121` |
