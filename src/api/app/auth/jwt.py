@@ -2,6 +2,8 @@
 
 All HTTP calls use httpx.AsyncClient to avoid blocking the event loop.
 """
+import asyncio
+import logging
 import time
 from collections import OrderedDict
 from typing import Any
@@ -13,15 +15,20 @@ from jose.exceptions import JWTClaimsError
 
 from app.config import settings
 
+_logger = logging.getLogger(__name__)
+
 # ---------------------------------------------------------------------------
 # Caches with TTL and bounded size
 # ---------------------------------------------------------------------------
 _JWKS_TTL = 300  # 5 minutes
+_JWKS_MAX_STALE = 3600  # keep using old keys this long if the IdP is down
+_JWKS_RETRY_INTERVAL = 10  # at most one fetch per 10 s, so forged tokens can't flood the IdP
 _DISCOVERY_TTL = 300  # 5 minutes
 _USERINFO_TTL = 300  # 5 minutes
 _MAX_USERINFO_ENTRIES = 1000  # bounded LRU
 
-_jwks_cache: dict[str, Any] = {}  # {"keys": [...], "fetched_at": float}
+_jwks_cache: dict[str, Any] = {}  # {"keys": [...], "fetched_at": float, "attempted_at": float}
+_jwks_lock = asyncio.Lock()
 _discovery_cache: dict[str, Any] = {}  # {"doc": {...}, "fetched_at": float}
 _userinfo_cache: OrderedDict[str, tuple[dict[str, Any], float]] = OrderedDict()
 
@@ -63,13 +70,9 @@ async def _discovery() -> dict[str, Any]:
         resp = await client.get(discovery_url)
         resp.raise_for_status()
         doc = resp.json()
-    except httpx.HTTPStatusError as exc:
-        # If IdP returns an error, don't cache; raise 503 so caller can retry
-        if exc.response.status_code >= 500:
-            raise HTTPException(status_code=503, detail="OIDC provider unavailable") from exc
-        raise HTTPException(status_code=401, detail="Unable to fetch OIDC discovery") from exc
     except Exception as exc:
-        raise HTTPException(status_code=401, detail="Unable to fetch OIDC discovery") from exc
+        # Not the caller's fault: 503 (retryable), not 401 (which signs the user out).
+        raise HTTPException(status_code=503, detail="OIDC provider unavailable") from exc
 
     _discovery_cache["doc"] = doc
     _discovery_cache["fetched_at"] = now
@@ -81,31 +84,63 @@ async def _discover_jwks_uri() -> str:
     try:
         return (await _discovery())["jwks_uri"]
     except KeyError as exc:
-        raise HTTPException(status_code=401, detail="Unable to fetch JWKS") from exc
+        raise HTTPException(status_code=503, detail="OIDC provider has no jwks_uri") from exc
 
 
-async def _get_jwks(force_refresh: bool = False) -> dict[str, Any]:
-    """Fetch JWKS, optionally forcing a refresh (used on unknown kid)."""
-    now = time.monotonic()
-    if not force_refresh and _jwks_cache.get("keys") and (now - _jwks_cache.get("fetched_at", 0)) < _JWKS_TTL:
+async def _get_jwks(unknown_kid: str | None = None) -> dict[str, Any]:
+    """Return the issuer's signing keys, from cache when possible.
+
+    Pass `unknown_kid` when a token names a key that is not in the cache: the
+    IdP may have rotated its keys, so refetch before the TTL runs out.
+
+    If the IdP is down, keep serving the last keys for up to _JWKS_MAX_STALE.
+    Raises HTTPException(503) when there are no usable keys.
+    """
+    if _jwks_lock.locked() and unknown_kid is None and _jwks_usable():
+        # Another request is already refreshing; don't make this one wait for it.
         return _jwks_cache
 
-    try:
-        jwks_uri = await _discover_jwks_uri()
-        client = _get_async_client()
-        resp = await client.get(jwks_uri)
-        resp.raise_for_status()
-        data = resp.json()
-    except httpx.HTTPStatusError as exc:
-        if exc.response.status_code >= 500:
-            raise HTTPException(status_code=503, detail="JWKS endpoint unavailable") from exc
-        raise HTTPException(status_code=401, detail="Unable to fetch JWKS") from exc
-    except Exception as exc:
-        raise HTTPException(status_code=401, detail="Unable to fetch JWKS") from exc
+    if _jwks_needs_fetch(unknown_kid):
+        async with _jwks_lock:
+            # Another request may have done the fetch while this one waited.
+            if _jwks_needs_fetch(unknown_kid):
+                await _refresh_jwks()
 
-    _jwks_cache["keys"] = data.get("keys", [])
-    _jwks_cache["fetched_at"] = now
+    if not _jwks_usable():
+        raise HTTPException(status_code=503, detail="JWKS endpoint unavailable")
     return _jwks_cache
+
+
+def _jwks_usable() -> bool:
+    return bool(_jwks_cache.get("keys")) and time.monotonic() - _jwks_cache["fetched_at"] < _JWKS_MAX_STALE
+
+
+def _jwks_needs_fetch(unknown_kid: str | None) -> bool:
+    now = time.monotonic()
+    if "attempted_at" in _jwks_cache and now - _jwks_cache["attempted_at"] < _JWKS_RETRY_INTERVAL:
+        return False
+    if not _jwks_usable() or now - _jwks_cache["fetched_at"] >= _JWKS_TTL:
+        return True
+    return unknown_kid is not None and not _has_kid(_jwks_cache, unknown_kid)
+
+
+async def _refresh_jwks() -> None:
+    """Fetch the keys into the cache. On failure, log and leave the old keys."""
+    try:
+        resp = await _get_async_client().get(await _discover_jwks_uri())
+        resp.raise_for_status()
+        # An empty list is an answer, not an outage: the IdP has withdrawn its keys.
+        _jwks_cache["keys"] = resp.json()["keys"]
+        _jwks_cache["fetched_at"] = time.monotonic()
+    except Exception as exc:
+        _logger.warning("JWKS refresh failed", exc_info=exc)
+    finally:
+        # Set after the attempt, so a slow timeout still counts as recent.
+        _jwks_cache["attempted_at"] = time.monotonic()
+
+
+def _has_kid(jwks: dict[str, Any], kid: str) -> bool:
+    return any(key.get("kid") == kid for key in jwks["keys"])
 
 
 # ---------------------------------------------------------------------------
@@ -119,45 +154,45 @@ async def verify_token(token: str) -> dict[str, Any]:
     Raises HTTPException(401) on validation failure.
     Raises HTTPException(503) on IdP unavailability (retryable).
     """
-    # First attempt with cached JWKS
-    for attempt in range(2):
-        force_refresh = (attempt == 1)
-        try:
-            jwks = await _get_jwks(force_refresh=force_refresh)
-            if not jwks["keys"]:
-                raise HTTPException(status_code=503, detail="JWKS has no keys")
+    try:
+        kid = jwt.get_unverified_header(token).get("kid")
+    except JWTError as exc:
+        raise HTTPException(status_code=401, detail="Invalid token") from exc
 
-            # python-jose accepts the full JWKS dict
-            claims = jwt.decode(
-                token,
-                {"keys": jwks["keys"]},
-                algorithms=["RS256", "ES256"],
-                issuer=settings.OIDC_ISSUER,
-                options={"verify_exp": True, "verify_aud": False},
-            )
+    started = time.monotonic()
+    jwks = await _get_jwks()
+    if isinstance(kid, str) and not _has_kid(jwks, kid):
+        jwks = await _get_jwks(unknown_kid=kid)
 
-            _check_token_type(claims)  # Reject ID tokens
-            _check_audience(claims)
-            _require_sub(claims)  # Require sub, no email fallback
-            return claims
+    try:
+        # python-jose accepts the full JWKS dict
+        claims = jwt.decode(
+            token,
+            {"keys": jwks["keys"]},
+            algorithms=["RS256", "ES256"],
+            issuer=settings.OIDC_ISSUER,
+            options={"verify_exp": True, "verify_aud": False},
+        )
+    except ExpiredSignatureError as exc:
+        raise HTTPException(status_code=401, detail="Token has expired") from exc
+    except JWTClaimsError as exc:
+        raise HTTPException(status_code=401, detail="Invalid token claims") from exc
+    except JWTError as exc:
+        if isinstance(kid, str) and not _has_kid(jwks, kid) and jwks["fetched_at"] < started:
+            # The refetch was throttled or failed, so this may be a new, valid key.
+            raise HTTPException(
+                status_code=503,
+                detail="Signing key not available yet",
+                headers={"Retry-After": str(_JWKS_RETRY_INTERVAL)},
+            ) from exc
+        raise HTTPException(status_code=401, detail="Invalid token") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=401, detail="Token verification failed") from exc
 
-        except ExpiredSignatureError as exc:
-            raise HTTPException(status_code=401, detail="Token has expired") from exc
-        except JWTClaimsError as exc:
-            raise HTTPException(status_code=401, detail="Invalid token claims") from exc
-        except JWTError as exc:
-            # Check if it's a "key not found" error (unknown kid)
-            if force_refresh or "key" not in str(exc).lower():
-                raise HTTPException(status_code=401, detail="Invalid token") from exc
-            # Unknown kid: will retry with force_refresh=True
-            continue
-        except HTTPException:
-            raise
-        except Exception as exc:
-            raise HTTPException(status_code=401, detail="Token verification failed") from exc
-
-    # If we get here, both attempts failed
-    raise HTTPException(status_code=401, detail="Invalid token")
+    _check_token_type(claims)  # Reject ID tokens
+    _check_audience(claims)
+    _require_sub(claims)  # Require sub, no email fallback
+    return claims
 
 
 def _check_token_type(claims: dict[str, Any]) -> None:
@@ -250,7 +285,7 @@ async def fetch_userinfo(token: str, sub: str) -> dict[str, Any]:
             raise HTTPException(status_code=503, detail="Userinfo endpoint unavailable") from exc
         raise HTTPException(status_code=401, detail="Unable to fetch user info") from exc
     except Exception as exc:
-        raise HTTPException(status_code=401, detail="Unable to fetch user info") from exc
+        raise HTTPException(status_code=503, detail="Userinfo endpoint unavailable") from exc
 
     if info.get("sub") != sub:
         raise HTTPException(status_code=401, detail="User info does not match token")
