@@ -3,6 +3,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
+from app.schemas.types import WebsiteUrl
+
 
 class LoungeResponse(BaseModel):
     id: UUID
@@ -27,7 +29,7 @@ class LoungeCreate(BaseModel):
     country: str | None = Field(default="USA", max_length=100)
     address: str | None = Field(default=None, max_length=200)
     postal_code: str | None = Field(default=None, max_length=20)
-    website: HttpUrl | None = None
+    website: WebsiteUrl | None = None
     notes: str | None = Field(default=None, max_length=1000)
 
 
@@ -38,5 +40,5 @@ class LoungeUpdate(BaseModel):
     country: str | None = Field(default=None, max_length=100)
     address: str | None = Field(default=None, max_length=200)
     postal_code: str | None = Field(default=None, max_length=20)
-    website: HttpUrl | None = None
+    website: WebsiteUrl | None = None
     notes: str | None = Field(default=None, max_length=1000)

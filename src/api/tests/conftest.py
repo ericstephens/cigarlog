@@ -14,9 +14,16 @@ import pytest
 import pytest_asyncio
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 # Tests run with local dev defaults; must be set before app.config is imported.
 os.environ.setdefault("APP_ENV", "dev")
+
+APP_TEST_DB_URL = os.environ.get(
+    "APP_TEST_DB_URL",
+    "postgresql+asyncpg://cigarlog_app:CHANGE_ME@127.0.0.1:5433/cigarlog_test_db",
+)
 
 # Fixed test claims returned by mock verify_token
 TEST_CLAIMS = {"sub": "test-idp-001", "email": "test@example.com"}
@@ -70,6 +77,37 @@ async def client(app: FastAPI) -> AsyncGenerator[AsyncClient, None]:
         transport=ASGITransport(app=app), base_url="http://test"
     ) as ac:
         yield ac
+
+
+@pytest_asyncio.fixture
+async def db_client(app):
+    """HTTP client whose requests use the migrated test DB as cigarlog_app.
+
+    Skips when that DB is unavailable; fails instead if REQUIRE_DB is set.
+    """
+    from app.deps import get_db
+
+    engine = create_async_engine(APP_TEST_DB_URL)
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 'app_login_upsert'::regproc"))
+    except Exception as exc:  # unreachable, or migrations not applied
+        await engine.dispose()
+        msg = f"test DB not available as cigarlog_app: {exc}"
+        if os.environ.get("REQUIRE_DB"):  # CI: a skipped integration test is a failure
+            pytest.fail(msg)
+        pytest.skip(msg)
+
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def _get_db():
+        async with session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = _get_db
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        yield ac
+    await engine.dispose()
 
 
 @pytest.fixture
