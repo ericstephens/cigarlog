@@ -6,6 +6,7 @@ rejects. Skipped when the test DB is unavailable (run ./manage.sh test:db first)
 import uuid
 
 import pytest
+from sqlalchemy import text
 
 pytestmark = [
     pytest.mark.integration,
@@ -61,3 +62,26 @@ async def test_non_http_website_is_a_client_error(db_client, mock_user, path, we
         path, json={"name": uuid.uuid4().hex, "website": website}
     )
     assert response.status_code == 422
+
+
+async def test_invalid_stored_website_does_not_break_the_list(db_client, db_engine, mock_user, path):
+    """Rows saved before the API validated websites can hold any text."""
+    mock_user.role = "admin"
+    response = await db_client.post(path, json={"name": uuid.uuid4().hex})
+    assert response.status_code == 201, response.text
+    record_id = response.json()["id"]
+    table = {"/v1/brands": "brand", "/v1/lounges": "lounge"}[path]
+    try:
+        async with db_engine.begin() as conn:
+            await conn.execute(
+                text(f"UPDATE {table} SET website = 'example.com' WHERE id = :id"),
+                {"id": record_id},
+            )
+        listed = await _listed(db_client, path, record_id)
+        assert listed["website"] == "example.com"
+
+        # Editing another field must work too.
+        response = await db_client.patch(f"{path}/{record_id}", json={"notes": "n"})
+        assert response.status_code == 200, response.text
+    finally:
+        await db_client.delete(f"{path}/{record_id}")

@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { useAuth } from '../auth/AuthProvider'
 import { RequireAuth } from '../auth/RequireAuth'
 import { AppLayout } from '../components/AppLayout'
+import { WebsiteLink } from '../components/WebsiteLink'
 import { Modal } from '../components/ui/Modal'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
@@ -178,16 +179,7 @@ function BrandsContent() {
                   <td className="px-4 py-3 font-medium text-white">{brand.name}</td>
                   <td className="px-4 py-3 text-zinc-400">{brand.country ?? '—'}</td>
                   <td className="px-4 py-3 text-zinc-400">
-                    {brand.website ? (
-                      <a
-                        href={brand.website}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-amber-500 hover:underline"
-                      >
-                        {brand.website.replace(/^https?:\/\//, '')}
-                      </a>
-                    ) : '—'}
+                    <WebsiteLink website={brand.website} />
                   </td>
                   {isAdmin && (
                     <td className="px-4 py-3 text-right">

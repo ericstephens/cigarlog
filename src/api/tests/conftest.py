@@ -80,13 +80,11 @@ async def client(app: FastAPI) -> AsyncGenerator[AsyncClient, None]:
 
 
 @pytest_asyncio.fixture
-async def db_client(app):
-    """HTTP client whose requests use the migrated test DB as cigarlog_app.
+async def db_engine():
+    """Engine on the migrated test DB, connected as cigarlog_app.
 
     Skips when that DB is unavailable; fails instead if REQUIRE_DB is set.
     """
-    from app.deps import get_db
-
     engine = create_async_engine(APP_TEST_DB_URL)
     try:
         async with engine.connect() as conn:
@@ -97,8 +95,16 @@ async def db_client(app):
         if os.environ.get("REQUIRE_DB"):  # CI: a skipped integration test is a failure
             pytest.fail(msg)
         pytest.skip(msg)
+    yield engine
+    await engine.dispose()
 
-    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+@pytest_asyncio.fixture
+async def db_client(app, db_engine):
+    """HTTP client whose requests use the test DB."""
+    from app.deps import get_db
+
+    session_factory = async_sessionmaker(db_engine, expire_on_commit=False)
 
     async def _get_db():
         async with session_factory() as session:
@@ -107,7 +113,6 @@ async def db_client(app):
     app.dependency_overrides[get_db] = _get_db
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         yield ac
-    await engine.dispose()
 
 
 @pytest.fixture
