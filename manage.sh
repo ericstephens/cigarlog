@@ -103,7 +103,183 @@ _pytest() {
   fi
 }
 
+# Put a component's project venv (if it has one) first on PATH.
+_use_venv() {
+  if [[ -d "$1/.venv/bin" ]]; then export PATH="$1/.venv/bin:$PATH"; fi
+}
+
+# ── Background stack (start / stop) ──────────────────────────────────────────
+# Must run on the bash 3.2 that ships with macOS: no setsid, mapfile, wait -n, etc.
+
+LOG_DIR="$REPO_ROOT/logs"
+DEV_LOG="$LOG_DIR/dev.log"
+
+# Append stdin to the shared log, each line tagged with its source. Ignores TERM so
+# it can still record a process's shutdown output; it ends when its input closes.
+_log_as() {
+  trap '' TERM INT HUP
+  local line
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    printf '%-10s| %s\n' "$1" "$line" >> "$DEV_LOG"
+  done
+}
+
+# _bg <name> <command...>: run in the background, detached from the terminal, in its
+# own process group (set -m), so stop can also end reloaders and other children.
+_bg() {
+  local name="$1"; shift
+  set -m
+  ( trap '' HUP; "$@" 2>&1 | _log_as "$name" ) </dev/null >/dev/null 2>&1 &
+  echo "$!" > "$LOG_DIR/$name.pid"
+  set +m
+}
+
+# Prints the process group id if <name> is running. The command check guards against
+# a stale pid file whose number now belongs to some other program (e.g. after a reboot).
+_bg_pid() {
+  local pid
+  [[ -f "$LOG_DIR/$1.pid" ]] || return 1
+  pid="$(cat "$LOG_DIR/$1.pid")"
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  ps -p "$pid" -o command= 2>/dev/null | grep -q 'manage\.sh' || return 1
+  echo "$pid"
+}
+
+_bg_stop() {
+  local pid i
+  if pid="$(_bg_pid "$1")"; then
+    kill -TERM -- "-$pid" 2>/dev/null || true
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+      kill -0 -- "-$pid" 2>/dev/null || break
+      sleep 1
+    done
+    kill -KILL -- "-$pid" 2>/dev/null || true
+  fi
+  rm -f "$LOG_DIR/$1.pid"
+}
+
+_stop_all() {
+  local name
+  for name in ui api; do _bg_stop "$name"; done
+  # Containers go down before their log followers, so shutdown output is logged.
+  $COMPOSE down 2>&1 | _log_as compose || true
+  for name in keycloak postgres; do _bg_stop "$name"; done
+}
+
+# _start_failed <message> <source>: show that source's last log lines, not its neighbours'.
+_start_failed() {
+  echo "Error: $1" >&2
+  echo "Last $2 lines in $DEV_LOG:" >&2
+  grep "^$2 " "$DEV_LOG" | tail -n 20 >&2 || true
+  echo "Whatever did start is still running. Clean up: ./manage.sh stop" >&2
+  exit 1
+}
+
+# _wait_for <label> <seconds> <background name or ""> <command...>
+_wait_for() {
+  local label="$1" end=$((SECONDS + $2)) name="$3"; shift 3
+  printf '  %-10s ' "$label"
+  until "$@" >/dev/null 2>&1; do
+    if [[ -n "$name" ]] && ! _bg_pid "$name" >/dev/null; then
+      echo "failed"; _start_failed "$label exited while starting." "$label"
+    fi
+    if (( SECONDS >= end )); then
+      echo "failed"; _start_failed "$label was not ready in time." "$label"
+    fi
+    sleep 1
+  done
+  echo "ready"
+}
+
+# curl exit code 7 = nothing is listening.
+_port_in_use() {
+  local rc=0
+  curl -s -o /dev/null --noproxy localhost --max-time 2 "http://localhost:$1/" || rc=$?
+  [[ $rc -ne 7 ]]
+}
+
+_http_ok() { curl -sf -o /dev/null --noproxy localhost --max-time 5 "$1"; }
+
+# Postgres in the container, over TCP: during first-time init it answers only on its socket.
+_pg_ready() { $COMPOSE exec -T postgres pg_isready -h 127.0.0.1 -U postgres -d cigarlog_db; }
+
+_start_preflight() {
+  local tool port
+  for port in 8000 5173; do
+    if _port_in_use "$port"; then
+      echo "Error: port $port is already in use. Stop that program first (is './manage.sh api' or 'ui' open in a terminal?)." >&2
+      exit 1
+    fi
+  done
+  if ! (_use_venv "$DB_DIR"; command -v alembic) >/dev/null \
+    || ! (_use_venv "$API_DIR"; command -v uvicorn) >/dev/null \
+    || [[ ! -d "$UI_DIR/node_modules" ]]; then
+    echo "Error: dependencies are missing. Run './manage.sh install' first." >&2
+    exit 1
+  fi
+  for tool in podman podman-compose; do
+    command -v "$tool" >/dev/null || { echo "Error: '$tool' not found in PATH." >&2; exit 1; }
+  done
+  # On macOS podman runs in a VM that is off after a reboot.
+  if [[ "$(uname)" == Darwin ]] && ! podman info >/dev/null 2>&1; then
+    echo "Starting the podman machine..."
+    podman machine start 2>&1 | _log_as podman \
+      || _start_failed "the podman machine did not start (first time: podman machine init)." podman
+  fi
+}
+
 case "$cmd" in
+
+  # ── Whole stack in the background ───────────────────────────────────────────
+  start)
+    for name in api ui; do
+      if _bg_pid "$name" >/dev/null; then
+        echo "Already running ($name). Restart with: ./manage.sh stop && ./manage.sh start" >&2
+        exit 1
+      fi
+    done
+    mkdir -p "$LOG_DIR"
+    # Owner-only: some podman-compose versions print the containers' passwords.
+    touch "$DEV_LOG" && chmod 600 "$DEV_LOG"
+    _start_preflight
+    printf '\n=== start %s ===\n' "$(date '+%Y-%m-%d %H:%M:%S')" >> "$DEV_LOG"
+    echo "Starting in the background. Log: $DEV_LOG"
+
+    $COMPOSE up -d postgres keycloak 2>&1 | _log_as compose \
+      || _start_failed "the containers did not start." compose
+    for name in postgres keycloak; do
+      _bg_stop "$name"
+      _bg "$name" $COMPOSE logs -f "$name"
+    done
+    _wait_for postgres 90 "" _pg_ready
+
+    printf '  %-10s ' migrate
+    if ! bash "$REPO_ROOT/manage.sh" migrate 2>&1 | _log_as migrate; then
+      echo "failed"; _start_failed "migrations failed." migrate
+    fi
+    echo "done"
+
+    _bg api env PYTHONUNBUFFERED=1 bash "$REPO_ROOT/manage.sh" api
+    _bg ui bash "$REPO_ROOT/manage.sh" ui
+    _wait_for keycloak 180 "" _http_ok http://localhost:8081/realms/cigarlog/.well-known/openid-configuration
+    _wait_for api 60 api _http_ok http://localhost:8000/healthz
+    _wait_for ui 60 ui _http_ok http://localhost:5173/
+
+    echo ""
+    echo "  App      : http://localhost:5173"
+    echo "  API      : http://localhost:8000/docs"
+    echo "  Keycloak : http://localhost:8081"
+    echo ""
+    echo "Follow the log : tail -f logs/dev.log"
+    echo "Stop everything: ./manage.sh stop"
+    ;;
+
+  stop)
+    mkdir -p "$LOG_DIR"
+    echo "Stopping UI, API and containers (database data is kept)..."
+    _stop_all
+    echo "Stopped."
+    ;;
 
   # ── First-time setup ────────────────────────────────────────────────────────
   install)
@@ -175,6 +351,7 @@ case "$cmd" in
   migrate)
     echo "Applying Alembic migrations..."
     cd "$DB_DIR"
+    _use_venv "$DB_DIR"
     DATABASE_URL="$MIGRATE_DB_URL" alembic upgrade head
     echo "Done."
     ;;
@@ -183,10 +360,12 @@ case "$cmd" in
     STEPS="${1:-1}"
     echo "Rolling back $STEPS migration(s)..."
     cd "$DB_DIR"
+    _use_venv "$DB_DIR"
     DATABASE_URL="$MIGRATE_DB_URL" alembic downgrade "-$STEPS"
     ;;
 
   migrate:status)
+    _use_venv "$DB_DIR"
     cd "$DB_DIR" && DATABASE_URL="$MIGRATE_DB_URL" alembic current
     ;;
 
@@ -194,6 +373,7 @@ case "$cmd" in
   api)
     # Defaults to Keycloak; override OIDC_ISSUER + JWT_AUDIENCE for other providers
     cd "$API_DIR"
+    _use_venv "$API_DIR"
     APP_ENV=dev \
     DATABASE_URL="$APP_DB_URL" \
     OIDC_ISSUER="${OIDC_ISSUER:-http://localhost:8081/realms/cigarlog}" \
@@ -359,6 +539,11 @@ Usage: ./manage.sh <command> [args]
 ── First-time setup ──────────────────────────────────────────────────────────
   install               Install Python (pip) and Node (npm) dependencies
 
+── Everything at once ────────────────────────────────────────────────────────
+  start                 Start postgres, Keycloak, migrations, API and UI in the
+                        background; all output is appended to logs/dev.log
+  stop                  Stop all of it (database data is kept)
+
 ── Local dev (mock OIDC) ─────────────────────────────────────────────────────
   up                    Start postgres + mock OIDC containers
   down                  Stop all containers
@@ -399,6 +584,13 @@ Usage: ./manage.sh <command> [args]
   demote <email>        Set role = member, trusted = false
 
 ── Typical workflows ─────────────────────────────────────────────────────────
+  Whole app, one command (Keycloak):
+    1. ./manage.sh install      ← first time only
+    2. ./manage.sh start
+    3. Open http://localhost:5173, sign in as admin@cigarlog.local / changeme-dev
+    4. tail -f logs/dev.log     ← optional
+    5. ./manage.sh stop
+
   Local dev (mock OIDC):
     1. ./manage.sh install
     2. ./manage.sh up

@@ -19,6 +19,7 @@ Multi-user cigar log: React SPA → FastAPI → PostgreSQL (RLS). OIDC auth (Key
 
 First run: `cp .env.example .env` (local dev credentials; read by podman-compose and manage.sh).
 
+- `./manage.sh start` / `stop` — whole app in the background (containers, migrations, API, UI); all output appended to `logs/dev.log`
 - `./manage.sh up` / `down` / `ps` / `logs` — local stack (podman-compose: postgres :5433, keycloak :8081)
 - `./manage.sh migrate` — alembic upgrade head
 - `./manage.sh api` / `ui` — run API (:8000) / UI (:5173)
