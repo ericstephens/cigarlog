@@ -1,5 +1,8 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
 
+/** The API rejected the access token (expired, revoked or invalid). */
+export class UnauthorizedError extends Error {}
+
 export async function fetchWithAuth(
   path: string,
   token: string,
@@ -14,11 +17,9 @@ export async function fetchWithAuth(
     },
   })
   if (!res.ok) {
-    // 401: token expired - let the auth provider handle redirect
-    if (res.status === 401) {
-      throw new Response(null, { status: 401, statusText: 'Unauthorized' })
-    }
     const body = await res.text()
+    // queryClient.ts signs the user out on this error
+    if (res.status === 401) throw new UnauthorizedError(`401: ${body}`)
     throw new Error(`${res.status}: ${body}`)
   }
   // 204 No Content has no body

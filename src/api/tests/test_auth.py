@@ -247,6 +247,34 @@ async def test_keycloak_id_token_with_auth_time_rejected(rsa_keypair, jwks):
     assert await _rejected(rsa_keypair, jwks, {"auth_time": 1234567890, "aud": "cigarlog"})
 
 
+@pytest.mark.asyncio
+async def test_keycloak_access_token_with_auth_time_is_accepted(rsa_keypair, jwks):
+    """Keycloak puts auth_time in access tokens too; typ tells them apart."""
+    claims = await _verify(
+        rsa_keypair, jwks, {"typ": "Bearer", "auth_time": 1234567890, "aud": "cigarlog"}
+    )
+    assert claims["sub"] == "test-idp-001"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("typ", ["ID", "Refresh", ""])
+async def test_keycloak_non_access_token_typ_is_rejected(rsa_keypair, jwks, typ):
+    assert await _rejected(rsa_keypair, jwks, {"typ": typ, "aud": "cigarlog"})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"typ": "Bearer"},
+        {"typ": "Bearer", "aud": "other-client"},
+        {"typ": "Bearer", "token_use": "id", "aud": "cigarlog"},
+    ],
+)
+async def test_bearer_typ_does_not_skip_the_other_checks(rsa_keypair, jwks, extra):
+    assert await _rejected(rsa_keypair, jwks, extra)
+
+
 # ---------------------------------------------------------------------------
 # New tests: sub required (no email fallback)
 # ---------------------------------------------------------------------------
@@ -294,6 +322,21 @@ async def test_fetch_userinfo_calls_endpoint_with_bearer_and_caches():
     assert first == second and first["email"] == "a@b.c"
     assert get.await_count == 1
     assert get.await_args.kwargs["headers"] == {"Authorization": "Bearer tok"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("idp_status,expected", [(401, 401), (403, 401), (408, 503), (429, 503), (500, 503)])
+async def test_fetch_userinfo_idp_error_status(idp_status, expected):
+    """Only a rejected token is a 401; the UI signs the user out on that."""
+    import httpx
+    from app.auth.jwt import fetch_userinfo
+
+    patches, get = _userinfo_env({})
+    request = httpx.Request("GET", "https://idp/userinfo")
+    get.return_value = httpx.Response(idp_status, request=request)
+    with patches[0], patches[1], patches[2], pytest.raises(HTTPException) as exc:
+        await fetch_userinfo("tok", "s1")
+    assert exc.value.status_code == expected
 
 
 @pytest.mark.asyncio

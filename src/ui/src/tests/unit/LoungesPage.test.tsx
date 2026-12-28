@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import { server } from '../mocks/server'
-import { mockAdminUser } from '../mocks/handlers'
+import { mockAdminUser, mockCuratorUser } from '../mocks/handlers'
 import LoungesPage from '../../routes/lounges'
 
 vi.mock('../../auth/AuthProvider', async (importOriginal) => {
@@ -53,6 +53,14 @@ describe('LoungesPage', () => {
   it('shows admin controls for an admin user', async () => {
     // Override /v1/me to return admin role
     server.use(http.get('*/v1/me', () => HttpResponse.json(mockAdminUser)))
+
+    render(wrap(<LoungesPage />))
+    expect(await screen.findByRole('button', { name: /new lounge/i })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /edit/i })).toBeInTheDocument()
+  })
+
+  it('shows the edit controls for a curator', async () => {
+    server.use(http.get('*/v1/me', () => HttpResponse.json(mockCuratorUser)))
 
     render(wrap(<LoungesPage />))
     expect(await screen.findByRole('button', { name: /new lounge/i })).toBeInTheDocument()

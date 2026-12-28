@@ -5,13 +5,13 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useAuth } from '../auth/AuthProvider'
 import { RequireAuth } from '../auth/RequireAuth'
+import { useCanEditCatalog } from '../auth/useCanEditCatalog'
 import { AppLayout } from '../components/AppLayout'
 import { Modal } from '../components/ui/Modal'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { FormField } from '../components/ui/FormField'
 import { emptyToNull, withCurrent } from '../utils/forms'
-import { getMe } from '../api/me'
 import { getCigars, createCigar, updateCigar, deleteCigar, type Cigar } from '../api/cigars'
 import { getBrands } from '../api/brands'
 import { getFactories } from '../api/factories'
@@ -186,12 +186,7 @@ function CigarsContent() {
   const token = user?.access_token ?? ''
   const queryClient = useQueryClient()
 
-  const { data: me } = useQuery({
-    queryKey: ['me'],
-    queryFn: () => getMe(token),
-    enabled: !!token,
-  })
-  const isAdmin = me?.role === 'admin'
+  const canEdit = useCanEditCatalog()
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Cigar | undefined>(undefined)
@@ -246,7 +241,7 @@ function CigarsContent() {
     <>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-xl font-bold">Cigars</h1>
-        {isAdmin && (
+        {canEdit && (
           <Button onClick={openCreate}>+ New cigar</Button>
         )}
       </div>
@@ -254,7 +249,7 @@ function CigarsContent() {
       {isLoading ? (
         <p className="text-zinc-400">Loading…</p>
       ) : cigars.length === 0 ? (
-        <p className="text-zinc-500">No cigars yet.{isAdmin ? ' Create one above.' : ''}</p>
+        <p className="text-zinc-500">No cigars yet.{canEdit ? ' Create one above.' : ''}</p>
       ) : (
         <div className="overflow-hidden rounded-lg border border-zinc-700">
           <table className="w-full text-sm">
@@ -264,7 +259,7 @@ function CigarsContent() {
                 <th className="px-4 py-3 font-medium">Brand</th>
                 <th className="px-4 py-3 font-medium">Strength</th>
                 <th className="px-4 py-3 font-medium">MSRP</th>
-                {isAdmin && <th className="px-4 py-3" />}
+                {canEdit && <th className="px-4 py-3" />}
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800">
@@ -274,7 +269,7 @@ function CigarsContent() {
                   <td className="px-4 py-3 text-zinc-400">{brandMap[cigar.brand_id] ?? cigar.brand_id}</td>
                   <td className="px-4 py-3 text-zinc-400">{cigar.strength ?? '—'}</td>
                   <td className="px-4 py-3 text-zinc-400">{cigar.msrp ? `$${cigar.msrp}` : '—'}</td>
-                  {isAdmin && (
+                  {canEdit && (
                     <td className="px-4 py-3 text-right">
                       <button
                         onClick={() => openEdit(cigar)}

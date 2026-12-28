@@ -196,22 +196,27 @@ async def verify_token(token: str) -> dict[str, Any]:
 
 
 def _check_token_type(claims: dict[str, Any]) -> None:
-    """Reject ID tokens (typ == "ID" or "JWT" with id token claims).
-    
-    Per OIDC: ID tokens have `typ` header = "ID" or contain `nonce`/`auth_time`.
-    Access tokens have `typ` = "Bearer" or `token_use` = "access" (Cognito).
+    """Accept only access tokens. The claims are already signature-checked.
+
+    - Cognito: `token_use` must be "access".
+    - Keycloak: `typ` claim must be "Bearer" (ID tokens have "ID"). Its access
+      tokens also carry `auth_time`, so that claim does not mean "ID token" here.
+    - Issuers with neither claim: reject tokens with ID token claims (`nonce`,
+      `auth_time`).
     """
-    # Cognito-style: token_use claim
     token_use = claims.get("token_use")
     if token_use is not None:
         if token_use != "access":
             raise HTTPException(status_code=401, detail="ID tokens not accepted for API access")
         return
 
-    # Keycloak/standard OIDC: check typ header via unverified claims
-    # Note: jose doesn't expose header easily; check for ID token claims
+    typ = claims.get("typ")
+    if typ is not None:
+        if typ != "Bearer":
+            raise HTTPException(status_code=401, detail="Only access tokens are accepted for API access")
+        return
+
     if "nonce" in claims or "auth_time" in claims:
-        # These are ID token claims (OIDC Core §2)
         raise HTTPException(status_code=401, detail="ID tokens not accepted for API access")
 
 
@@ -281,7 +286,8 @@ async def fetch_userinfo(token: str, sub: str) -> dict[str, Any]:
         resp.raise_for_status()
         info = resp.json()
     except httpx.HTTPStatusError as exc:
-        if exc.response.status_code >= 500:
+        # The UI signs the user out on a 401, so a throttled lookup must not be one.
+        if exc.response.status_code >= 500 or exc.response.status_code in (408, 429):
             raise HTTPException(status_code=503, detail="Userinfo endpoint unavailable") from exc
         raise HTTPException(status_code=401, detail="Unable to fetch user info") from exc
     except Exception as exc:

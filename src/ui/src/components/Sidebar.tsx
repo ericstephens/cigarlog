@@ -1,12 +1,11 @@
-import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../auth/AuthProvider'
-import { getMe } from '../api/me'
+import { useCanEditCatalog } from '../auth/useCanEditCatalog'
 
 interface NavItem {
   label: string
   href: string
   icon: string
-  quickAdd?: string   // href to navigate to for quick-create (admin only)
+  quickAdd?: string   // href to navigate to for quick-create (curators and admins)
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -18,7 +17,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Settings', href: '/settings', icon: '⚙' },
 ]
 
-function NavLink({ item, isAdmin }: { item: NavItem; isAdmin: boolean }) {
+function NavLink({ item, canEdit }: { item: NavItem; canEdit: boolean }) {
   const active = window.location.pathname === item.href
   return (
     <div className="group flex items-center">
@@ -33,7 +32,7 @@ function NavLink({ item, isAdmin }: { item: NavItem; isAdmin: boolean }) {
         <span className="text-base">{item.icon}</span>
         {item.label}
       </a>
-      {item.quickAdd && isAdmin && (
+      {item.quickAdd && canEdit && (
         <a
           href={item.quickAdd}
           title={`New ${item.label.toLowerCase().replace(/s$/, '')}`}
@@ -48,14 +47,7 @@ function NavLink({ item, isAdmin }: { item: NavItem; isAdmin: boolean }) {
 
 export function Sidebar() {
   const { user, logout } = useAuth()
-  const token = user?.access_token ?? ''
-
-  const { data: me } = useQuery({
-    queryKey: ['me'],
-    queryFn: () => getMe(token),
-    enabled: !!token,
-  })
-  const isAdmin = me?.role === 'admin'
+  const canEdit = useCanEditCatalog()
 
   return (
     <aside className="flex h-screen w-56 flex-col border-r border-zinc-800 bg-zinc-900">
@@ -68,7 +60,7 @@ export function Sidebar() {
       {/* Nav items */}
       <nav className="flex-1 overflow-y-auto px-2 py-3 flex flex-col gap-1">
         {NAV_ITEMS.map((item) => (
-          <NavLink key={item.href} item={item} isAdmin={isAdmin} />
+          <NavLink key={item.href} item={item} canEdit={canEdit} />
         ))}
       </nav>
 

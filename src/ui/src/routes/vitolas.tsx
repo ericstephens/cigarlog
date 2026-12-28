@@ -5,12 +5,12 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useAuth } from '../auth/AuthProvider'
 import { RequireAuth } from '../auth/RequireAuth'
+import { useCanEditCatalog } from '../auth/useCanEditCatalog'
 import { AppLayout } from '../components/AppLayout'
 import { Modal } from '../components/ui/Modal'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { FormField } from '../components/ui/FormField'
-import { getMe } from '../api/me'
 import { getVitolas, createVitola, updateVitola, deleteVitola, type Vitola } from '../api/vitolas'
 
 const schema = z.object({
@@ -89,12 +89,7 @@ function VitolasContent() {
   const token = user?.access_token ?? ''
   const queryClient = useQueryClient()
 
-  const { data: me } = useQuery({
-    queryKey: ['me'],
-    queryFn: () => getMe(token),
-    enabled: !!token,
-  })
-  const isAdmin = me?.role === 'admin'
+  const canEdit = useCanEditCatalog()
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Vitola | undefined>(undefined)
@@ -141,7 +136,7 @@ function VitolasContent() {
     <>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-xl font-bold">Vitolas</h1>
-        {isAdmin && (
+        {canEdit && (
           <Button onClick={openCreate}>+ New vitola</Button>
         )}
       </div>
@@ -149,7 +144,7 @@ function VitolasContent() {
       {isLoading ? (
         <p className="text-zinc-400">Loading…</p>
       ) : vitolas.length === 0 ? (
-        <p className="text-zinc-500">No vitolas yet.{isAdmin ? ' Create one above.' : ''}</p>
+        <p className="text-zinc-500">No vitolas yet.{canEdit ? ' Create one above.' : ''}</p>
       ) : (
         <div className="overflow-hidden rounded-lg border border-zinc-700">
           <table className="w-full text-sm">
@@ -158,7 +153,7 @@ function VitolasContent() {
                 <th className="px-4 py-3 font-medium">Name</th>
                 <th className="px-4 py-3 font-medium">Length (in)</th>
                 <th className="px-4 py-3 font-medium">Ring Gauge</th>
-                {isAdmin && <th className="px-4 py-3" />}
+                {canEdit && <th className="px-4 py-3" />}
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800">
@@ -167,7 +162,7 @@ function VitolasContent() {
                   <td className="px-4 py-3 font-medium text-white">{vitola.name}</td>
                   <td className="px-4 py-3 text-zinc-400">{vitola.length_inches ?? '—'}</td>
                   <td className="px-4 py-3 text-zinc-400">{vitola.ring_gauge ?? '—'}</td>
-                  {isAdmin && (
+                  {canEdit && (
                     <td className="px-4 py-3 text-right">
                       <button
                         onClick={() => openEdit(vitola)}

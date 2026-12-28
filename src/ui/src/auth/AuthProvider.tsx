@@ -12,7 +12,6 @@ interface AuthContextValue {
   isLoggingOut: boolean
   login: () => Promise<void>
   logout: () => Promise<void>
-  handleApiError: (error: unknown) => void
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -21,15 +20,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
-
-  const handleApiError = (error: unknown) => {
-    // If we get a 401 from the API, clear the user and trigger re-auth
-    if (error instanceof Response && error.status === 401) {
-      setUser(null)
-      userManager.clearStaleState()
-      userManager.signinRedirect()
-    }
-  }
 
   const logout = async () => {
     // signoutRedirect clears the local user before it navigates to the IdP.
@@ -106,7 +96,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isLoggingOut,
         login: () => userManager.signinRedirect(),
         logout,
-        handleApiError,
       }}
     >
       {children}

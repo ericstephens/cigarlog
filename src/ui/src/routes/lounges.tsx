@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useAuth } from '../auth/AuthProvider'
 import { RequireAuth } from '../auth/RequireAuth'
+import { useCanEditCatalog } from '../auth/useCanEditCatalog'
 import { AppLayout } from '../components/AppLayout'
 import { WebsiteLink } from '../components/WebsiteLink'
 import { Modal } from '../components/ui/Modal'
@@ -13,7 +14,6 @@ import { Input } from '../components/ui/Input'
 import { FormField } from '../components/ui/FormField'
 import { StateSelect } from '../components/ui/StateSelect'
 import { emptyToNull } from '../utils/forms'
-import { getMe } from '../api/me'
 import { getLounges, createLounge, updateLounge, deleteLounge, type Lounge } from '../api/lounges'
 
 const schema = z.object({
@@ -122,12 +122,7 @@ function LoungesContent() {
   const token = user?.access_token ?? ''
   const queryClient = useQueryClient()
 
-  const { data: me } = useQuery({
-    queryKey: ['me'],
-    queryFn: () => getMe(token),
-    enabled: !!token,
-  })
-  const isAdmin = me?.role === 'admin'
+  const canEdit = useCanEditCatalog()
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Lounge | undefined>(undefined)
@@ -175,7 +170,7 @@ function LoungesContent() {
     <>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-xl font-bold">Lounges</h1>
-        {isAdmin && (
+        {canEdit && (
           <Button onClick={openCreate}>+ New lounge</Button>
         )}
       </div>
@@ -183,7 +178,7 @@ function LoungesContent() {
       {isLoading ? (
         <p className="text-zinc-400">Loading…</p>
       ) : lounges.length === 0 ? (
-        <p className="text-zinc-500">No lounges yet.{isAdmin ? ' Create one above.' : ''}</p>
+        <p className="text-zinc-500">No lounges yet.{canEdit ? ' Create one above.' : ''}</p>
       ) : (
         <div className="overflow-hidden rounded-lg border border-zinc-700">
           <table className="w-full text-sm">
@@ -193,7 +188,7 @@ function LoungesContent() {
                 <th className="px-4 py-3 font-medium">Address</th>
                 <th className="px-4 py-3 font-medium">Location</th>
                 <th className="px-4 py-3 font-medium">Website</th>
-                {isAdmin && <th className="px-4 py-3" />}
+                {canEdit && <th className="px-4 py-3" />}
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800">
@@ -209,7 +204,7 @@ function LoungesContent() {
                   <td className="px-4 py-3 text-zinc-400">
                     <WebsiteLink website={lounge.website} />
                   </td>
-                  {isAdmin && (
+                  {canEdit && (
                     <td className="px-4 py-3 text-right">
                       <button
                         onClick={() => openEdit(lounge)}

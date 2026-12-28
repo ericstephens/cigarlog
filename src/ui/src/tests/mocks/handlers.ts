@@ -13,6 +13,7 @@ const mockUser = {
 }
 
 export const mockAdminUser = { ...mockUser, role: 'admin' }
+export const mockCuratorUser = { ...mockUser, role: 'curator' }
 
 const mockLounges = [
   {
